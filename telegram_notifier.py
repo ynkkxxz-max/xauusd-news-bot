@@ -311,6 +311,11 @@ class TelegramNotifier:
         self.bot_token = (bot_token or TELEGRAM_BOT_TOKEN).strip()
         self.chat_id = (chat_id or TELEGRAM_CHAT_ID).strip()
         self.base_url = f"https://api.telegram.org/bot{self.bot_token}"
+        from requests.adapters import HTTPAdapter
+        self._session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=4, pool_maxsize=4)
+        self._session.mount("https://", adapter)
+        self._last_409_warn_ts = 0.0
 
     def is_configured(self) -> bool:
         return bool(self.bot_token and self.chat_id and self.bot_token != "YOUR_TELEGRAM_BOT_TOKEN_HERE")
@@ -1199,7 +1204,7 @@ class TelegramNotifier:
             return False
 
     def get_updates(self, offset: int = None, timeout: int = 1) -> list:
-        """Fetches incoming user messages / commands via getUpdates API."""
+        """Fetches incoming user messages / commands via pooled getUpdates API with 409 conflict backoff."""
         if not self.is_configured():
             return []
         url = f"{self.base_url}/getUpdates"
@@ -1207,7 +1212,14 @@ class TelegramNotifier:
         if offset is not None:
             params["offset"] = offset
         try:
-            resp = requests.get(url, params=params, timeout=timeout + 5)
+            resp = self._session.get(url, params=params, timeout=(4, timeout + 5))
+            if resp.status_code == 409:
+                now = time.time()
+                if now - getattr(self, "_last_409_warn_ts", 0.0) > 60.0:
+                    logger.warning("[TelegramNotifier] 409 Conflict on getUpdates (another bot instance active). Backing off.")
+                    self._last_409_warn_ts = now
+                time.sleep(3.0)
+                return []
             data = resp.json()
             if data.get("ok"):
                 return data.get("result", [])

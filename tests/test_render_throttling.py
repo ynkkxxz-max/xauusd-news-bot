@@ -2,14 +2,17 @@ import io
 import json
 import time
 import unittest
+from datetime import datetime
 from http.server import ThreadingHTTPServer
 from unittest.mock import MagicMock, patch
 
 import config
 import render_server
 from analyzers.breaking_velocity import BreakingVelocityEngine
+from analyzers.gold_filter import GoldNewsFilter
 from analyzers.vision_verifier import VisionQualityGate
 from collectors.breaking_news import BreakingNewsCollector
+from formatters.khmer_formatter import sanitize_khmer_spelling
 from main import XAUUSDNewsAssistantBot
 
 
@@ -153,6 +156,57 @@ class RenderThrottlingTests(unittest.TestCase):
             bot.check_breaking_news()
 
         self.assertEqual(bot.analyzer.analyze_breaking_news.call_count, config.MAX_BREAKING_ANALYSES_PER_CYCLE)
+
+    def test_high_importance_filter_rejects_minor_noise_keeps_tier1(self):
+        minor_titles = [
+            "Turkey faces fossil fuel criticism at Cop31 climate summit",
+            "Taiwan showcases unmanned naval drone at maritime expo",
+            "North Korea faked artillery shell test photos, NK News reports",
+            "Asian airlines face hard choices as jet fuel costs rise",
+            "Taiwan develops local AI model to assist dementia patients",
+        ]
+        for t in minor_titles:
+            self.assertFalse(GoldNewsFilter.is_high_importance(t, ""), f"Should reject minor story: {t}")
+
+        major_titles = [
+            "Federal Reserve cuts interest rate by 25 bps as inflation cools",
+            "US CPI inflation accelerates to 3.4% YoY, beating forecast",
+            "Israel and Iran trade missile strikes near Strait of Hormuz",
+            "OPEC+ extends crude oil production cuts into next quarter",
+            "Spot gold surges above $3,700 to new record high on safe-haven demand",
+        ]
+        for t in major_titles:
+            self.assertTrue(GoldNewsFilter.is_high_importance(t, ""), f"Should approve Tier-1 story: {t}")
+
+    def test_daily_gold_price_strict_twice_daily_and_invalid_price_guard(self):
+        bot = XAUUSDNewsAssistantBot.__new__(XAUUSDNewsAssistantBot)
+        bot._is_standby_mode = False
+        bot._last_cloud_check_ts = time.time()
+        bot._daily_price_locks = set()
+        bot.gold_collector = MagicMock()
+        bot.gold_card_builder = MagicMock()
+        bot.notifier = MagicMock()
+        bot._is_daily_price_already_in_channel = MagicMock(return_value=False)
+
+        morning_dt = config.CAMBODIA_TZ.localize(datetime(2026, 11, 28, 7, 1, 0))
+        with patch("main.datetime") as mock_dt:
+            mock_dt.now.return_value = morning_dt
+            # 1. Invalid $0 spot price must NOT send or lock out retry
+            bot.gold_collector.fetch_price.return_value = {"price_oz": 0.0}
+            with patch("main.database.get_state", return_value="0"), patch("main.database.is_daily_price_sent", return_value=False):
+                bot.check_daily_gold_price()
+            bot.notifier.send_photo.assert_not_called()
+            self.assertNotIn("2026-11-28_morning", bot._daily_price_locks)
+
+            # 2. If 2 cards already sent today, must NOT send a 3rd card
+            with patch("main.database.get_state", return_value="2"):
+                bot.check_daily_gold_price()
+            bot.notifier.send_photo.assert_not_called()
+
+    def test_khmer_spelling_fixes_applied(self):
+        cleaned = sanitize_khmer_spelling("សមយុទ្ធយោធាអកាស បើកិច្ចប្រតិបត្តិការ")
+        self.assertIn("យោធាអាកាស", cleaned)
+        self.assertIn("បើកកិច្ច", cleaned)
 
 
 if __name__ == "__main__":

@@ -423,49 +423,57 @@ class BreakingNewsCollector:
         seen_titles_norm = set()
         seen_slugs = set()
 
-        # Bounded concurrent fetch to prevent thread/CPU/RAM spikes on Render Free Tier
+        # Bounded concurrent fetch with strict timeout so one hung feed never stalls Render
         workers = max(2, min(int(RSS_MAX_WORKERS), len(RSS_FEEDS)))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
+        try:
             futures = [
                 executor.submit(self._fetch_single_feed, s_name, f_url)
                 for s_name, f_url in RSS_FEEDS
             ]
-            for future in concurrent.futures.as_completed(futures):
-                try:
-                    feed_items = future.result()
-                    for it in feed_items:
-                        t = (it.get("title") or "").strip()
-                        l = (it.get("link") or "").strip()
-                        nid = it["id"]
+            try:
+                for future in concurrent.futures.as_completed(futures, timeout=18):
+                    try:
+                        feed_items = future.result()
+                        for it in feed_items:
+                            t = (it.get("title") or "").strip()
+                            l = (it.get("link") or "").strip()
+                            nid = it["id"]
 
-                        # Strictly purge any item that has been cleared or already processed
-                        if self.is_cleared(nid, l, t):
-                            continue
-
-                        # Check ID
-                        if nid in seen_ids:
-                            continue
-
-                        # Check Normalized Title (strip punctuation/spaces/lowercase)
-                        norm_t = re.sub(r'[^a-zA-Z0-9\u1780-\u17FF]', '', t).lower()
-                        if norm_t and len(norm_t) >= 15:
-                            t_sig = norm_t[:45]
-                            if t_sig in seen_titles_norm:
+                            # Strictly purge any item that has been cleared or already processed
+                            if self.is_cleared(nid, l, t):
                                 continue
-                            seen_titles_norm.add(t_sig)
 
-                        # Check Link Slug (last path segment)
-                        clean_link = l.split("?")[0].rstrip("/").lower()
-                        slug = clean_link.split("/")[-1]
-                        if len(slug) >= 12:
-                            if slug in seen_slugs:
+                            # Check ID
+                            if nid in seen_ids:
                                 continue
-                            seen_slugs.add(slug)
 
-                        seen_ids.add(nid)
-                        items.append(it)
-                except Exception as err:
-                    logger.debug(f"[BreakingNewsCollector] Thread pool worker error: {err}")
+                            # Check Normalized Title (strip punctuation/spaces/lowercase)
+                            norm_t = re.sub(r'[^a-zA-Z0-9\u1780-\u17FF]', '', t).lower()
+                            if norm_t and len(norm_t) >= 15:
+                                t_sig = norm_t[:45]
+                                if t_sig in seen_titles_norm:
+                                    continue
+                                seen_titles_norm.add(t_sig)
+
+                            # Check Link Slug (last path segment)
+                            clean_link = l.split("?")[0].rstrip("/").lower()
+                            slug = clean_link.split("/")[-1]
+                            if len(slug) >= 12:
+                                if slug in seen_slugs:
+                                    continue
+                                seen_slugs.add(slug)
+
+                            seen_ids.add(nid)
+                            items.append(it)
+                    except Exception as err:
+                        logger.debug(f"[BreakingNewsCollector] Thread pool worker error: {err}")
+            except concurrent.futures.TimeoutError:
+                logger.warning("[BreakingNewsCollector] RSS batch hit 18s timeout; returning feeds collected so far to prevent hang.")
+                for f in futures:
+                    f.cancel()
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
 
         # Always prioritize freshest news first
         items.sort(key=lambda x: x.get("pub_ts", 0), reverse=True)

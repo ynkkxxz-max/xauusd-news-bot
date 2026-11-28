@@ -67,12 +67,16 @@ class InternetImageFetcher:
             dec = gnewsdecoder(link)
             if isinstance(dec, dict) and dec.get("success") and dec.get("decoded_url"):
                 target = dec["decoded_url"]
+                if len(cls._DECODED_URL_CACHE) >= 500:
+                    cls._DECODED_URL_CACHE.pop(next(iter(cls._DECODED_URL_CACHE)), None)
                 cls._DECODED_URL_CACHE[link] = target
                 logger.info(f"[InternetImageFetcher] Resolved Google News URL -> {target[:80]}...")
                 return target
         except Exception as e:
             logger.debug(f"[InternetImageFetcher] gnewsdecoder error: {e}")
 
+        if len(cls._DECODED_URL_CACHE) >= 500:
+            cls._DECODED_URL_CACHE.pop(next(iter(cls._DECODED_URL_CACHE)), None)
         cls._DECODED_URL_CACHE[link] = link
         return link
 

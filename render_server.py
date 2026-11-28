@@ -89,9 +89,11 @@ class HealthHandler(BaseHTTPRequestHandler):
             }
             if _bot_instance:
                 last_sent = getattr(_bot_instance, "_last_breaking_sent_ts", 0)
+                hb = getattr(_bot_instance, "_last_loop_heartbeat", 0.0)
                 data["last_breaking_sent_ts"] = last_sent
                 data["cooldown_remaining_s"] = round(max(0.0, BREAKING_ALERT_MIN_GAP - (time.time() - last_sent)), 1) if last_sent else 0.0
                 data["broadcasted_cache_count"] = len(getattr(_bot_instance, "_broadcasted_titles_cache", set()))
+                data["loop_heartbeat_age_s"] = round(time.time() - hb, 1) if hb else None
             self.wfile.write(json.dumps(data, indent=2).encode("utf-8"))
             return
 
@@ -157,6 +159,9 @@ def run_memory_guard():
                 if isinstance(healed_cache, dict) and len(healed_cache) > 200:
                     for k in list(healed_cache.keys())[:len(healed_cache) - 100]:
                         healed_cache.pop(k, None)
+                hb = getattr(_bot_instance, "_last_loop_heartbeat", 0.0)
+                if hb and (time.time() - hb) > 180.0:
+                    logger.warning(f"[Watchdog] Main bot loop heartbeat stalled for {time.time() - hb:.0f}s!")
             collected = gc.collect()
             logger.debug(f"[MemoryGuard] Periodic GC collected {collected} objects.")
         except Exception:

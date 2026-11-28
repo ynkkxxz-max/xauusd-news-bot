@@ -130,6 +130,14 @@ TRIVIAL_AND_LOW_IMPACT_PATTERNS = [
     r"\b(video game|videogame|satirical game|mobile game|indie game|game developer|cockroach party|gaming studio|esports)\b",
     # Political campaign publicity stunts, election campaign ads, AI campaign videos
     r"\b(campaign stunt|campaign ad|election billboard|parody video|viral video ad|campaign video)\b",
+    # Climate summits, ESG criticism, defense/tech expos, parades & propaganda-photo debunks
+    r"\b(cop30|cop31|climate summit|climate talks|climate protesters?|fossil fuel firms|fossil fuel criticism)\b",
+    r"\b(defense expo|maritime expo|tech expo|arms fair|trade show|military parade|propaganda photo)\b",
+    r"\b(faked|doctored|staged|manipulated)\b.*\b(photos?|images?|test)\b",
+    # Routine airline/travel/ticket/consumer stories
+    r"\b(airlines face|airlines warn|airlines struggle|airfare|flight delays|ticket prices|tourism boom)\b",
+    # Local municipal / healthcare / domestic AI initiatives without global market impact
+    r"\b(dementia|nursing home|elderly care|hospital ai|clinic ai|local ai model|domestic ai project)\b",
 ]
 
 def _matches_any_keyword(text: str, keywords: list) -> bool:
@@ -157,12 +165,13 @@ class GoldNewsFilter:
     ]
 
     URGENT_SIGNALS = [
-        "breaking", "urgent", "surprise", "emergency", "rate cut", "rate hike",
+        "emergency rate", "surprise rate", "rate cut", "rate hike",
         "fomc statement", "cpi rises", "cpi falls", "nfp surges", "nfp misses",
-        "escalates", "missile", "war", "military attack", "airstrike", "drone attack", "sanctions", "china central bank",
-        "powell", "warsh", "fed announces", "unprecedented", "crash", "surge", "plunge",
-        "sharp drop", "rally", "spike", "plummets", "skyrockets", "tensions rise",
-        "kim jong un", "north korea", "dprk", "xi jinping", "state visit", "summit"
+        "war escalates", "outbreak of war", "missile launch", "missile strike", "military attack",
+        "airstrike", "drone attack", "sanctions imposed", "china central bank",
+        "powell", "warsh", "fed announces", "market crash", "gold surge", "gold rally",
+        "oil surge", "stocks plunge", "market plunge", "flash crash", "tensions escalate",
+        "nuclear test", "icbm", "g7 summit", "g20 summit", "emergency summit"
     ]
 
     @staticmethod
@@ -229,29 +238,27 @@ class GoldNewsFilter:
 
         # 4. War, Geopolitical Conflict, Peace Talks & Security (Tier 1)
         geo_core = [
-            "war", "invasion", "military strike", "missile", "airstrike", "air strike", "drone attack",
+            "outbreak of war", "declares war", "invasion", "military strike", "missile strike",
+            "missile launch", "ballistic missile", "airstrike", "air strike", "drone attack",
             "drone strike", "strait of hormuz", "red sea crisis", "naval blockade", "nuclear threat",
-            "ceasefire", "peace deal", "peace talks", "envoy", "ambassador", "diplomatic",
-            "sanctions imposed", "sanctions against", "sanctions lifted", "tensions escalate",
-            "retaliatory strike", "military offensive", "border clash", "armed clash",
-            "troops mobilized", "declares war", "martial law", "hostage", "detains", "detained",
-            "freed", "humanitarian", "security council", "defense pact", "ballistic", "warship",
-            "north korea", "dprk", "kim jong un", "kim jong-un", "pyongyang", "south korea",
-            "state visit", "bilateral summit", "summit talks", "dandong"
+            "nuclear test", "ceasefire", "peace deal", "peace talks", "sanctions imposed",
+            "sanctions against", "sanctions lifted", "tensions escalate", "retaliatory strike",
+            "military offensive", "border clash", "armed clash", "troops mobilized", "martial law",
+            "warship attacked", "icbm", "bilateral summit", "state visit", "kim jong un"
         ]
         if _matches_any_keyword(full_text, geo_core):
             return True
 
-        if re.search(r'\b(israel|iran|russia|ukraine|china|taiwan|us|u\.s\.|syria|lebanon|yemen|houthi|gaza|north korea|dprk|south korea|korea)\b', full_text) and re.search(r'\b(strike|attack|bomb|clash|warns|threat|escalat|deploy|intercept|drone|retaliat|freed|talks|crisis|conflict|visit|visits|arrived|arrives|summit|bridge|border|pact|alliance)\b', full_text):
+        if re.search(r'\b(israel|iran|russia|ukraine|china|taiwan|us|u\.s\.|syria|lebanon|yemen|houthi|gaza|north korea|dprk)\b', full_text) and re.search(r'\b(strike|attack|bomb|clash|warns|threat|escalat|deploy|intercept|drone|retaliat|crisis|conflict|summit|sanctions|blockade|missile|nuclear)\b', full_text):
             return True
 
         # 5. Gold & Precious Metals, Energy & Oil Shocks (Tier 1)
         energy_and_gold_core = [
             "gold", "xau", "bullion", "yellow metal", "gold price", "spot gold", "gold rally",
             "gold surges", "gold plunges", "gold hits", "all-time high", "record high",
-            "central bank buying gold", "gold reserves", "silver", "precious metals", "mining",
-            "opec", "opec+", "crude oil", "oil supply", "oil price", "oil prices", "brent", "wti",
-            "crude", "energy crisis", "crude inventories", "lng export", "gas prices", "pipeline"
+            "central bank buying gold", "gold reserves", "opec", "opec+", "crude oil",
+            "oil supply", "oil price", "oil prices", "brent", "wti", "energy crisis",
+            "crude inventories", "lng export", "pipeline attack"
         ]
         if _matches_any_keyword(full_text, energy_and_gold_core):
             return True
@@ -268,23 +275,22 @@ class GoldNewsFilter:
         # 7. Big Tech, AI, Frontier Innovation & Aerospace (Tier 1)
         tech_core = [
             "semiconductor export", "chip export controls", "chip ban", "big tech antitrust",
-            "artificial intelligence breakthrough", "ai model launch", "data center investment",
-            "starship launch", "roadster unveil", "optimus humanoid", "robotaxi launch",
-            "cyberattack disrupts", "cloud outage", "billion investment", "blackwell", "deepseek",
-            "asml", "tsmc", "earnings beat", "revenue surge", "tie-up", "partnership", "acquisition"
+            "ai model launch", "data center investment", "starship launch", "roadster unveil",
+            "optimus humanoid", "robotaxi launch", "cyberattack disrupts", "cloud outage",
+            "billion investment", "blackwell", "deepseek", "asml", "tsmc", "earnings beat",
+            "revenue surge", "billion acquisition"
         ]
         if _matches_any_keyword(full_text, tech_core):
             return True
 
-        if re.search(r'\b(nvidia|apple|tesla|openai|spacex|microsoft|google|anthropic|meta|amazon)\b', full_text) and re.search(r'\b(unveils|launches|invests|bans|regulatory|chips?|antitrust|record revenue|breakthrough|acquisition|earnings|stock jumps|stock surges|beats)\b', full_text):
+        if re.search(r'\b(nvidia|apple|tesla|openai|spacex|microsoft|google|anthropic|meta|amazon)\b', full_text) and re.search(r'\b(unveils|launches|invests|bans|antitrust|record revenue|acquisition|earnings|stock jumps|stock surges|beats)\b', full_text):
             return True
 
         # 8. Major Digital Asset & Crypto Milestones (Tier 1)
         crypto_core = [
             "strategic bitcoin reserve", "spot bitcoin etf", "crypto regulation", "sec approves",
-            "sec sues", "crypto crash", "bitcoin surges above", "bitcoin plunges below",
-            "stablecoin law", "cbdc", "binance settlement", "crypto liquidation", "mainnet launch",
-            "solana", "ethereum"
+            "sec sues", "crypto crash", "bitcoin surges", "bitcoin plunges",
+            "stablecoin law", "cbdc", "binance settlement", "crypto liquidation"
         ]
         if _matches_any_keyword(full_text, crypto_core):
             return True

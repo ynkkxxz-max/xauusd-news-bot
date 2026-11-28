@@ -512,7 +512,7 @@ class XAUUSDNewsAssistantBot:
         Guarantees ZERO duplication across multiple instances (Render cloud + Local PC) or container restarts.
         """
         try:
-            channel_html = self._fetch_channel_html(max_cache_age=10.0)
+            channel_html = self._fetch_channel_html(max_cache_age=0.0)
             if not channel_html:
                 return False
             parts = channel_html.split('<div class="tgme_widget_message_wrap')
@@ -537,11 +537,17 @@ class XAUUSDNewsAssistantBot:
 
                 kh_hour = dt_kh.hour
                 txt = m_text.group(1) if m_text else ''
-                is_gold_card = has_photo and (not txt or 'ហាងឆេងមាស' in txt) and ('padding-top:100%' in part or 'style="width:800px' in part)
+                is_news_caption = 'ប្រភព' in txt or 'http' in txt
+                is_gold_card = (
+                    has_photo
+                    and not is_news_caption
+                    and (not txt.strip() or 'ហាងឆេងមាស' in txt)
+                    and ('padding-top:100%' in part or 'style="width:800px' in part)
+                )
                 if not is_gold_card:
                     continue
 
-                post_session = "morning" if 7 <= kh_hour <= 10 else ("evening" if 19 <= kh_hour <= 22 else "")
+                post_session = "morning" if 7 <= kh_hour <= 9 else ("evening" if 19 <= kh_hour <= 21 else "")
                 if session_type:
                     if post_session == session_type:
                         logger.info(f"[LiveChannelGuard] Daily gold price ({session_type}) already exists in channel (Post #{m_id.group(1)} at {dt_kh.strftime('%H:%M:%S')}). Suppressing duplicate dispatch.")
@@ -577,33 +583,47 @@ class XAUUSDNewsAssistantBot:
         else:
             return
 
-        # 2. In-memory lock guard (already broadcasted during current process session)
+        # 2. Strict max 2 daily gold broadcasts per calendar day (07:00 morning + 19:00 evening ONLY)
+        daily_gold_count = int(database.get_state(f"daily_gold_count_{today_str}") or "0")
+        if daily_gold_count >= 2:
+            self._daily_price_locks.add(session_key)
+            return
+
+        # 3. In-memory lock guard (already broadcasted during current process session)
         if session_key in self._daily_price_locks:
             return
         if session_type == "morning" and today_str in self._daily_price_locks:
             return
 
-        # 3. Database SQLite persistence guard (only counts confirmed broadcasts where message_id > 0)
+        # 4. Database SQLite persistence guard (only counts confirmed broadcasts where message_id > 0)
         # Supports session_key and legacy today_str format for morning
         if database.is_daily_price_sent(session_key) or (session_type == "morning" and database.is_daily_price_sent(today_str)):
             self._daily_price_locks.add(session_key)
             return
 
-        # 4. Live Telegram Channel Feed Verification (Triple-Shield Multi-Instance Guard)
-        # Prevents duplicate posts across multiple containers (Render cloud + local PC) or server restarts
+        # 5. Live Telegram Channel Feed Verification (Fresh Triple-Shield Multi-Instance Guard)
+        # Force fresh fetch (max_cache_age=0) right before daily card send so restarts never duplicate
         if self._is_daily_price_already_in_channel(today_str, session_type):
             self._daily_price_locks.add(session_key)
             database.record_daily_price_sent(session_key, 999999)
             return
 
-        # 5. Trigger Daily Gold Price broadcast (07:00 AM or 07:00 PM)
+        # 6. Trigger Daily Gold Price broadcast (07:00 AM or 07:00 PM) with valid-price guard
         self._daily_price_locks.add(session_key)
         logger.info(f"Triggering {session_label} Daily Gold Price broadcast for {today_str} ({session_type})...")
         price_data = self.gold_collector.fetch_price(force_refresh=True)
+        oz_val = float((price_data or {}).get("price_oz") or 0.0)
+        if oz_val <= 500.0:
+            price_data = self.gold_collector.fetch_price(force_refresh=False)
+            oz_val = float((price_data or {}).get("price_oz") or 0.0)
+        if oz_val <= 500.0:
+            self._daily_price_locks.discard(session_key)
+            logger.warning(f"[Daily Gold Price] Invalid spot price ({oz_val}) for {session_key}; will retry next cycle.")
+            return
 
         # Render Ultra-HD Graphic Card per user design specification
         card_png = self.gold_card_builder.build_card_png(price_data, session=session_type) if self.gold_card_builder else None
-        if card_png:
+        if card_png and len(card_png) > 5000:
             res = self.notifier.send_photo(card_png, caption="", reply_markup=None, is_daily_gold_card=True)
         else:
             msg = KhmerFormatter.format_daily_gold_price(price_data, session_time=session_label)
@@ -612,6 +632,7 @@ class XAUUSDNewsAssistantBot:
         msg_id = res.get("result", {}).get("message_id") if res else None
         if msg_id:
             database.record_daily_price_sent(session_key, msg_id)
+            database.set_state(f"daily_gold_count_{today_str}", str(daily_gold_count + 1))
             logger.info(f"Daily Gold Price broadcast completed for {session_key} ({session_label}) (msg_id: {msg_id}).")
         else:
             self._daily_price_locks.discard(session_key)
@@ -1987,10 +2008,14 @@ class XAUUSDNewsAssistantBot:
                 return
 
             # --- 1. DEFECT PURGE & MULTI-POST DEDUPLICATION (លុបបញ្ហាខុស & លុបជាន់) ---
+            audit_start_ts = time.time()
             seen_headlines = {}
             seen_image_hashes = {}
             seen_gold_cards = {}
             for p in list(posts):
+                if (time.time() - audit_start_ts) > 20.0:
+                    logger.warning("[Channel Audit] Hit 20s runtime budget; deferring remaining audit work to next cycle.")
+                    break
                 pid = p["id"]
                 txt = p["text"]
                 has_photo = p["has_photo"]
@@ -2120,6 +2145,9 @@ class XAUUSDNewsAssistantBot:
 
                     if not hasattr(self, "_channel_photo_dhashes"):
                         self._channel_photo_dhashes = {}
+                    if len(self._channel_photo_dhashes) > 200:
+                        for k in list(self._channel_photo_dhashes.keys())[:100]:
+                            self._channel_photo_dhashes.pop(k, None)
 
                     dh = self._channel_photo_dhashes.get(photo_url)
                     if not dh:
@@ -2965,20 +2993,38 @@ class XAUUSDNewsAssistantBot:
 
         last_background_check = 0.0
         background_interval = 30  # Responsive background check interval (30s)
+        last_daily_gold_check = 0.0
+        daily_gold_interval = 20.0  # Dedicated independent 20s slot for exact 07:00 AM / 07:00 PM gold card
         last_breaking_check = 0.0
         breaking_interval = max(20.0, BREAKING_CHECK_INTERVAL)  # Paced breaking news monitor (45s default for Render stability)
         last_channel_audit = 0.0
         channel_audit_interval = 300.0  # Autonomous self-healing audit (every 5m to save Render CPU/bandwidth)
         last_signal_check = 0.0
         signal_interval = 30.0    # Real-time high-speed signals & trade trailing monitor (every 30s)
+        last_cmd_poll = 0.0
+        cmd_poll_interval = 1.5
+        self._last_loop_heartbeat = time.time()
 
         while True:
             try:
-                # 1. Real-time Telegram Command Listener (Instant response < 1s)
-                self.process_incoming_commands()
+                now = time.time()
+                self._last_loop_heartbeat = now
+
+                # 1. Paced Telegram Command Listener (avoids hammering getUpdates 2x/sec)
+                if now - last_cmd_poll >= cmd_poll_interval:
+                    last_cmd_poll = now
+                    self.process_incoming_commands()
 
                 now = time.time()
-                # 2. Real-Time Breaking News Check (Dedicated cadence with Triple Anti-Duplicate Shield)
+                # 2. Dedicated Independent Daily Gold Price Check (07:00 AM & 07:00 PM strictly 2x/day)
+                if now - last_daily_gold_check >= daily_gold_interval:
+                    last_daily_gold_check = now
+                    try:
+                        self.check_daily_gold_price()
+                    except Exception as err:
+                        logger.error(f"Error checking daily gold price: {err}", exc_info=True)
+
+                # 3. Real-Time Breaking News Check (Dedicated cadence with Triple Anti-Duplicate Shield)
                 if now - last_breaking_check >= breaking_interval:
                     last_breaking_check = now
                     try:
@@ -2986,7 +3032,7 @@ class XAUUSDNewsAssistantBot:
                     except Exception as err:
                         logger.error(f"Error checking breaking news: {err}", exc_info=True)
 
-                # 3. Autonomous Channel Self-Healing Auditor (Purges duplicates or defective posts in <= 2 seconds!)
+                # 4. Autonomous Channel Self-Healing Auditor (Purges duplicates or defective posts safely)
                 if now - last_channel_audit >= channel_audit_interval:
                     last_channel_audit = now
                     try:
@@ -2994,18 +3040,17 @@ class XAUUSDNewsAssistantBot:
                     except Exception as err:
                         logger.debug(f"Error during channel live audit: {err}")
 
-                # 4. Scheduled & Periodic Tasks Checker (Non-blocking)
+                # 5. Scheduled & Periodic Tasks Checker (Non-blocking)
                 if now - last_background_check >= background_interval:
                     last_background_check = now
                     try:
                         self.check_database_maintenance()
-                        self.check_daily_gold_price()
                         background_interval = self.check_economic_events()
                     except Exception as err:
                         logger.error(f"Error during background task check: {err}", exc_info=True)
                         background_interval = 30
 
-                # 5. Private SMC Trade Signals Check (Strictly max 3 signals/day, 07:00-23:00, Private DM ONLY)
+                # 6. Private SMC Trade Signals Check (Strictly max 3 signals/day, 07:00-23:00, Private DM ONLY)
                 if now - last_signal_check >= signal_interval:
                     last_signal_check = now
                     try:
@@ -3013,8 +3058,7 @@ class XAUUSDNewsAssistantBot:
                     except Exception as err:
                         logger.debug(f"Error checking private signals: {err}")
 
-
-
+                self._last_loop_heartbeat = time.time()
                 # Micro-sleep to ensure near-zero CPU usage while maintaining instant responsiveness
                 time.sleep(0.5)
             except KeyboardInterrupt:
