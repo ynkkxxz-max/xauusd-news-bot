@@ -54,6 +54,8 @@ class DailyGoldPriceCardBuilder:
 
     def _load_background(self):
         bg_files = [
+            BASE_DIR / "assets" / "gold_card_bg_vip.jpg",
+            BASE_DIR / "assets" / "topics" / "gold_bullion_2.jpg",
             BASE_DIR / "assets" / "topics" / "gold_bullion.jpg",
             BASE_DIR / "gold_bars_raw.jpg",
             BASE_DIR / "gold_fx_photoreal_bars.png",
@@ -209,86 +211,86 @@ class DailyGoldPriceCardBuilder:
       position: absolute;
       inset: 0;
       background: url('{bg_data_url}') center/cover no-repeat;
-      filter: brightness(0.42) contrast(1.22) saturate(1.35);
+      filter: brightness(0.92) contrast(1.12) saturate(1.18);
     }}
     .bg-ambient {{
       position: absolute;
       inset: 0;
       background:
-        radial-gradient(circle at 50% 18%, rgba(251, 191, 36, 0.24) 0%, transparent 55%),
-        radial-gradient(circle at 50% 85%, rgba(217, 119, 6, 0.16) 0%, transparent 60%),
-        linear-gradient(180deg, rgba(6, 9, 17, 0.55) 0%, rgba(4, 7, 14, 0.90) 100%);
+        radial-gradient(circle at 50% 25%, rgba(251, 191, 36, 0.14) 0%, transparent 60%),
+        linear-gradient(180deg, rgba(4, 7, 14, 0.25) 0%, rgba(4, 7, 14, 0.45) 100%);
     }}
     .main-card {{
       position: absolute;
-      left: 55px;
-      top: 55px;
-      width: 970px;
-      height: 970px;
-      background: linear-gradient(160deg, rgba(16, 23, 38, 0.88) 0%, rgba(8, 12, 22, 0.94) 100%);
-      border-radius: 52px;
-      border: 2.5px solid rgba(251, 191, 36, 0.65);
+      left: 85px;
+      top: 85px;
+      width: 910px;
+      height: 910px;
+      background: linear-gradient(160deg, rgba(10, 15, 28, 0.62) 0%, rgba(6, 10, 20, 0.76) 100%);
+      backdrop-filter: blur(12px) saturate(140%);
+      border-radius: 48px;
+      border: 2.5px solid rgba(251, 191, 36, 0.72);
       box-shadow:
-        0 35px 90px rgba(0, 0, 0, 0.95),
-        0 0 70px rgba(245, 158, 11, 0.22),
-        inset 0 1.5px 2px rgba(255, 240, 179, 0.35);
+        0 35px 90px rgba(0, 0, 0, 0.88),
+        0 0 65px rgba(245, 158, 11, 0.25),
+        inset 0 1.5px 2px rgba(255, 240, 179, 0.40);
     }}
     .inner-frame {{
       position: absolute;
-      inset: 16px;
-      border-radius: 40px;
-      border: 1px solid rgba(251, 191, 36, 0.22);
+      inset: 14px;
+      border-radius: 36px;
+      border: 1px solid rgba(251, 191, 36, 0.25);
       pointer-events: none;
     }}
     .tag-pill {{
       position: absolute;
-      top: 44px;
+      top: 38px;
       left: 50%;
       transform: translateX(-50%);
       padding: 6px 26px;
       border-radius: 999px;
-      background: rgba(251, 191, 36, 0.14);
-      border: 1px solid rgba(251, 191, 36, 0.45);
+      background: rgba(251, 191, 36, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.50);
       color: #fcd34d;
       font-family: 'LocalOutfit', sans-serif;
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 800;
       letter-spacing: 3px;
     }}
     .header-title {{
       position: absolute;
-      top: 94px;
+      top: 82px;
       left: 0;
       width: 100%;
       text-align: center;
       font-family: 'LocalKoulen', 'Koulen', sans-serif;
-      font-size: 112px;
+      font-size: 106px;
       line-height: 1.08;
       background: linear-gradient(180deg, #ffffff 0%, #fef08a 30%, #fbbf24 62%, #b45309 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 28px rgba(251, 191, 36, 0.45));
+      filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 28px rgba(251, 191, 36, 0.48));
     }}
     .date-badge {{
       position: absolute;
-      top: 234px;
-      left: 255px;
+      top: 214px;
+      left: 225px;
       width: 460px;
-      height: 58px;
+      height: 56px;
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(251, 191, 36, 0.12) 0%, rgba(251, 191, 36, 0.22) 50%, rgba(251, 191, 36, 0.12) 100%);
-      border: 1.5px solid rgba(251, 191, 36, 0.55);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+      background: linear-gradient(90deg, rgba(251, 191, 36, 0.14) 0%, rgba(251, 191, 36, 0.24) 50%, rgba(251, 191, 36, 0.14) 100%);
+      border: 1.5px solid rgba(251, 191, 36, 0.58);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.22);
     }}
     .date-prefix {{
       position: absolute;
       left: 108px;
       top: 0;
-      height: 56px;
-      line-height: 54px;
+      height: 54px;
+      line-height: 52px;
       color: #fde68a;
       font-family: 'LocalKantumruy', sans-serif;
-      font-size: 32px;
+      font-size: 31px;
       font-weight: 800;
     }}
     .date-value {{
@@ -296,20 +298,20 @@ class DailyGoldPriceCardBuilder:
       left: 164px;
       top: 0;
       width: 192px;
-      height: 56px;
-      line-height: 56px;
+      height: 54px;
+      line-height: 54px;
       text-align: center;
       color: #fffbeb;
       font-family: 'LocalOutfit', sans-serif;
-      font-size: 33px;
+      font-size: 32px;
       font-weight: 800;
       letter-spacing: 1px;
       visibility: {dyn_vis};
     }}
     .header-divider {{
       position: absolute;
-      top: 316px;
-      left: 185px;
+      top: 292px;
+      left: 155px;
       width: 600px;
       height: 3px;
       background: linear-gradient(90deg, transparent 0%, #fbbf24 50%, transparent 100%);
@@ -318,11 +320,11 @@ class DailyGoldPriceCardBuilder:
     .pill-row {{
       position: absolute;
       left: 60px;
-      width: 850px;
-      height: 158px;
-      border-radius: 36px;
+      width: 790px;
+      height: 150px;
+      border-radius: 34px;
       background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-      border: 2px solid rgba(217, 119, 6, 0.55);
+      border: 2px solid rgba(217, 119, 6, 0.60);
       box-shadow:
         0 20px 40px rgba(0, 0, 0, 0.52),
         inset 0 2px 2px rgba(255, 255, 255, 1);
@@ -337,28 +339,28 @@ class DailyGoldPriceCardBuilder:
       width: 16px;
       background: linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #b45309 100%);
     }}
-    .pill-1 {{ top: 356px; }}
-    .pill-2 {{ top: 544px; }}
-    .pill-3 {{ top: 732px; }}
+    .pill-1 {{ top: 325px; }}
+    .pill-2 {{ top: 503px; }}
+    .pill-3 {{ top: 681px; }}
     .pill-label {{
       position: absolute;
-      left: 58px;
+      left: 54px;
       top: 0;
-      height: 154px;
-      line-height: 154px;
+      height: 146px;
+      line-height: 146px;
       font-family: 'LocalKantumruy', sans-serif;
-      font-size: 62px;
+      font-size: 58px;
       font-weight: 900;
       color: #0f172a;
     }}
     .pill-value {{
       position: absolute;
-      right: 52px;
+      right: 50px;
       top: 0;
-      height: 154px;
-      line-height: 154px;
+      height: 146px;
+      line-height: 146px;
       font-family: 'LocalOutfit', sans-serif;
-      font-size: 86px;
+      font-size: 82px;
       font-weight: 900;
       color: #0b132b;
       letter-spacing: -1.5px;
@@ -415,22 +417,22 @@ class DailyGoldPriceCardBuilder:
                 font_file_price = f_outfit_black if f_outfit_black.exists() else (f_outfit if f_outfit.exists() else f_dejavu)
                 font_file_date = f_outfit_black if f_outfit_black.exists() else (f_outfit if f_outfit.exists() else f_dejavu)
 
-                font_price = ImageFont.truetype(str(font_file_price), 86) if font_file_price.exists() else ImageFont.load_default()
-                font_date = ImageFont.truetype(str(font_file_date), 33) if font_file_date.exists() else ImageFont.load_default()
+                font_price = ImageFont.truetype(str(font_file_price), 82) if font_file_price.exists() else ImageFont.load_default()
+                font_date = ImageFont.truetype(str(font_file_date), 32) if font_file_date.exists() else ImageFont.load_default()
 
                 import re
                 d_match = re.search(r'\d{2}/\d{2}/\d{4}', footer_str)
                 date_num = d_match.group(0) if d_match else datetime.now(CAMBODIA_TZ).strftime("%d/%m/%Y")
 
-                # Exact coordinates aligned with main-card (55, 55) + date-badge (255, 234) + pill-rows
-                # date-value center: x = 55 + 255 + 164 + (192/2) = 570, y = 55 + 234 + 28 = 317
-                draw.text((570, 317), date_num, fill=(255, 251, 235), font=font_date, anchor="mm")
+                # Exact coordinates aligned with main-card (85, 85) + date-badge (225, 214) + pill-rows
+                # date-value center: x = 85 + 225 + 164 + (192/2) = 570, y = 85 + 214 + 27 = 326
+                draw.text((570, 326), date_num, fill=(255, 251, 235), font=font_date, anchor="mm")
 
                 # Prices right-aligned inside the 3 white rounded pills:
-                # x = 55 + 60 + 850 - 52 = 913; y = 55 + top + 77
-                draw.text((913, 488), damlung_str, fill=(11, 19, 43), font=font_price, anchor="rm")
-                draw.text((913, 676), chi_str, fill=(11, 19, 43), font=font_price, anchor="rm")
-                draw.text((913, 864), oz_str, fill=(11, 19, 43), font=font_price, anchor="rm")
+                # x = 85 + 60 + 790 - 50 = 885; y = 85 + top + 73
+                draw.text((885, 483), damlung_str, fill=(11, 19, 43), font=font_price, anchor="rm")
+                draw.text((885, 661), chi_str, fill=(11, 19, 43), font=font_price, anchor="rm")
+                draw.text((885, 839), oz_str, fill=(11, 19, 43), font=font_price, anchor="rm")
 
                 out = io.BytesIO()
                 img.save(out, format="PNG", quality=95)

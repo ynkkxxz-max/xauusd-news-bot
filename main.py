@@ -2167,7 +2167,7 @@ class XAUUSDNewsAssistantBot:
                         try:
                             cand_int = int(dh, 16)
                             # Exclude daily gold price card templates (new VIP & legacy card dHashes)
-                            if not txt and any((cand_int ^ int(th, 16)).bit_count() <= 12 for th in ("f070f0b0b0b0b0f4", "f070f0f8b0b0b0e4", "4d360f4d0d0f4d16")):
+                            if not txt and any((cand_int ^ int(th, 16)).bit_count() <= 12 for th in ("f07171f0f0f0f045", "f07171d8f0f0f045", "f070f0b0b0b0b0f4", "f070f0f8b0b0b0e4", "4d360f4d0d0f4d16")):
                                 continue
 
                             is_img_dup = False
