@@ -10,6 +10,7 @@ import config
 import render_server
 from analyzers.breaking_velocity import BreakingVelocityEngine
 from analyzers.gold_filter import GoldNewsFilter
+from analyzers.semantic_deduplicator import SemanticEventDeduplicator
 from analyzers.vision_verifier import VisionQualityGate
 from collectors.breaking_news import BreakingNewsCollector
 from formatters.khmer_formatter import sanitize_khmer_spelling
@@ -207,6 +208,13 @@ class RenderThrottlingTests(unittest.TestCase):
         cleaned = sanitize_khmer_spelling("សមយុទ្ធយោធាអកាស បើកិច្ចប្រតិបត្តិការ")
         self.assertIn("យោធាអាកាស", cleaned)
         self.assertIn("បើកកិច្ច", cleaned)
+
+    def test_semantic_dedup_cache_is_bounded(self):
+        SemanticEventDeduplicator._DEDUP_CACHE.clear()
+        for i in range(550):
+            SemanticEventDeduplicator._cache_put(f"k_{i}", (False, "ok"))
+        self.assertLessEqual(len(SemanticEventDeduplicator._DEDUP_CACHE), SemanticEventDeduplicator._MAX_CACHE_SIZE)
+        SemanticEventDeduplicator._DEDUP_CACHE.clear()
 
 
 if __name__ == "__main__":

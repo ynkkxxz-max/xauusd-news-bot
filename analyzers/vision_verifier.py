@@ -82,7 +82,7 @@ Answer in STRICT JSON format:
             }
         }
 
-        candidate_models = [GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest"]
+        candidate_models = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
         seen_models = set()
         models = [m for m in candidate_models if m and not (m in seen_models or seen_models.add(m))]
 

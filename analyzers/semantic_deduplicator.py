@@ -12,7 +12,14 @@ class SemanticEventDeduplicator:
     the EXACT SAME underlying event using different headlines or vocabulary.
     """
 
-    _DEDUP_CACHE = {}  # title_hash -> bool (is_duplicate)
+    _DEDUP_CACHE = {}  # title_hash -> tuple(is_duplicate, reason)
+    _MAX_CACHE_SIZE = 500
+
+    @classmethod
+    def _cache_put(cls, key: str, value: tuple):
+        if len(cls._DEDUP_CACHE) >= cls._MAX_CACHE_SIZE:
+            cls._DEDUP_CACHE.pop(next(iter(cls._DEDUP_CACHE)), None)
+        cls._DEDUP_CACHE[key] = value
 
     @classmethod
     def is_semantic_duplicate(cls, candidate_title: str, candidate_desc: str, recent_channel_stories: list) -> tuple:
@@ -69,7 +76,7 @@ Return STRICT JSON:
             }
         }
 
-        candidate_models = [GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest"]
+        candidate_models = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
         seen_models = set()
         models = [m for m in candidate_models if m and not (m in seen_models or seen_models.add(m))]
 
@@ -95,7 +102,7 @@ Return STRICT JSON:
                         else:
                             res_tuple = (False, reason)
 
-                        cls._DEDUP_CACHE[cache_key] = res_tuple
+                        cls._cache_put(cache_key, res_tuple)
                         return res_tuple
                     elif resp.status_code == 429:
                         continue
@@ -126,7 +133,7 @@ Return STRICT JSON:
                 if len(intersection) >= 4 or (len(intersection) >= 3 and jaccard >= 0.25):
                     logger.info(f"[ALGORITHMIC DEDUP INTERCEPTED] '{candidate_title[:45]}' matches recent story [{idx}] (common tokens: {intersection}). Flagged as duplicate.")
                     res_tuple = (True, f"Algorithmic match with post [{idx}] (overlap: {', '.join(list(intersection)[:4])})")
-                    cls._DEDUP_CACHE[cache_key] = res_tuple
+                    cls._cache_put(cache_key, res_tuple)
                     return res_tuple
         except Exception as e:
             logger.debug(f"[Algorithmic Dedup Fallback error] {e}")
@@ -178,7 +185,7 @@ Return STRICT JSON:
             }
         }
 
-        candidate_models = [GEMINI_MODEL, "gemini-2.5-flash", "gemini-1.5-flash", "gemini-flash-latest"]
+        candidate_models = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
         seen_models = set()
         models = [m for m in candidate_models if m and not (m in seen_models or seen_models.add(m))]
 

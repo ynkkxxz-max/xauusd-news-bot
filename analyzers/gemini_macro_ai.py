@@ -3,7 +3,7 @@ import json
 import logging
 import requests
 from datetime import datetime
-from config import GEMINI_API_KEY, CAMBODIA_TZ
+from config import GEMINI_API_KEY, GEMINI_MODEL, CAMBODIA_TZ
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +52,10 @@ class GeminiMacroAI:
         }
 
     def _call_gemini_api(self, snapshot: dict, gold_price_data: dict) -> dict:
-        """Direct call to Gemini REST endpoint (v1beta) using gemini-2.5-flash or gemini-1.5-flash."""
+        """Direct call to Gemini REST endpoint (v1beta) using configured GEMINI_MODEL."""
         try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.api_key}"
+            model = GEMINI_MODEL or "gemini-3.5-flash-lite"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={self.api_key}"
             prompt = (
                 f"You are a top-tier macroeconomic and Gold (XAU/USD) analyst for Cambodian traders.\n"
                 f"Market Data:\n"
