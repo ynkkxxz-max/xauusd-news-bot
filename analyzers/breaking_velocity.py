@@ -116,19 +116,19 @@ class BreakingVelocityEngine:
 
         if is_ultra_breaking:
             tier = "ULTRA_BREAKING"
-            required_gap = 120.0  # Strictly 2-minute minimum gap for major crises to prevent subscriber spam
+            required_gap = 300.0  # Minimum 5-minute gap for major crises to protect Render & avoid spam
             bypass_cooldown = False
             urgency_score = 1000 + (consensus_count * 200)
             urgency_reason = f"Multi-wire consensus ({consensus_count} sources: {', '.join(consensus_sources[:3])})" if is_multi_wire else "Tier-1 Crisis flashpoint"
         elif is_high_velocity:
             tier = "HIGH_VELOCITY"
-            required_gap = 180.0  # High velocity: 3-minute minimum window
+            required_gap = 450.0  # High velocity: 7.5-minute minimum window
             bypass_cooldown = False
             urgency_score = 500 + (consensus_count * 100)
             urgency_reason = f"High velocity market flash ({consensus_count} sources)" if is_multi_wire else "High-velocity market movement"
         else:
             tier = "STANDARD"
-            required_gap = 300.0  # Standard 5-minute pacing for responsive channel flow
+            required_gap = 600.0  # Standard 10-minute pacing for Render stability & clean curation
             bypass_cooldown = False
             urgency_score = 100
             urgency_reason = "Standard macroeconomic wire"

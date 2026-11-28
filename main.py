@@ -21,7 +21,9 @@ from config import (
     CAMBODIA_TZ, DAILY_PRICE_ALERT_HOUR, DAILY_PRICE_ALERT_MINUTE,
     DAILY_PRICE_MORNING_HOUR, DAILY_PRICE_EVENING_HOUR,
     INTERVAL_NORMAL, INTERVAL_UPCOMING, INTERVAL_HIGH_IMPACT,
-    BREAKING_ALERT_MIN_GAP, MAX_DAILY_BREAKING_NEWS
+    BREAKING_ALERT_MIN_GAP, BREAKING_ULTRA_MIN_GAP, MAX_DAILY_BREAKING_NEWS,
+    BREAKING_CHECK_INTERVAL, RSS_CACHE_TTL, MAX_BREAKING_ANALYSES_PER_CYCLE,
+    PREWARM_INTERVAL,
 )
 import database
 try:
@@ -2380,33 +2382,37 @@ class XAUUSDNewsAssistantBot:
         """
         now = time.time()
         last_alert_ts = float(database.get_state("last_breaking_alert_ts") or "0")
-        # Bandwidth-Protection Early Exit: Do NOT hit network or scrape channel if local 180s cooldown active
-        if (now - last_alert_ts) < 180.0 and (now - self._last_breaking_sent_ts) < 180.0:
+        early_min_gap = max(60.0, min(BREAKING_ALERT_MIN_GAP, BREAKING_ULTRA_MIN_GAP))
+        # Render-Protection Early Exit: Do NOT hit RSS or scrape channel while global cooldown is active
+        if (now - last_alert_ts) < early_min_gap and (now - self._last_breaking_sent_ts) < early_min_gap:
             return
 
         channel_time_since_last = self._channel_time_since_last_post()
         time_since_last = min(now - last_alert_ts, now - self._last_breaking_sent_ts, channel_time_since_last)
-        if time_since_last < 180.0:
+        if time_since_last < early_min_gap:
             return
 
-        # Daily Volume Capping & Moderation Standard:
-        # User Directive: ដកការទប់ស្កាត់ព័ត៌មានក្នុងមួយថ្ងៃ១៦ដង អាចឱ្យផ្សាយដោយសេរី (0 = Unlimited) ដើម្បីទាក់ទាញមនុស្សចូល Channel
+        # Daily Volume Capping & Render Stability Guard:
         today_key = datetime.now(CAMBODIA_TZ).strftime("%Y-%m-%d")
         today_count = int(database.get_state(f"daily_breaking_count_{today_key}") or "0")
         if MAX_DAILY_BREAKING_NEWS > 0 and today_count >= MAX_DAILY_BREAKING_NEWS:
-            # Only allow bypass if an extreme Tier-0 crisis occurs
+            # Throttle crisis bypass scans to once every 5 minutes to protect Render CPU/bandwidth
+            last_cap_scan = getattr(self, "_last_cap_crisis_scan_ts", 0.0)
+            if (now - last_cap_scan) < 300.0:
+                return
+            self._last_cap_crisis_scan_ts = now
             has_crisis = False
-            for test_it in self.news_collector.fetch_latest_news():
+            for test_it in self.news_collector.fetch_latest_news(max_age=RSS_CACHE_TTL):
                 t_low = f"{test_it.get('title', '')} {test_it.get('description', '')}".lower()
                 if any(k in t_low for k in ["nuclear", "outbreak of war", "declares war", "martial law", "assassination"]):
                     has_crisis = True
                     break
             if not has_crisis:
-                logger.debug(f"[DAILY VOLUME CAP REACHED] {today_count}/{MAX_DAILY_BREAKING_NEWS} posts already sent today ({today_key}). Preserving channel curation.")
+                logger.debug(f"[DAILY VOLUME CAP REACHED] {today_count}/{MAX_DAILY_BREAKING_NEWS} posts already sent today ({today_key}). Preserving Render stability.")
                 return
 
         pending = []
-        for item in self.news_collector.fetch_latest_news():
+        for item in self.news_collector.fetch_latest_news(max_age=RSS_CACHE_TTL):
             news_id = item["id"]
             title = (item.get("title") or "").strip()
             desc = item.get("description", "")
@@ -2459,6 +2465,8 @@ class XAUUSDNewsAssistantBot:
         pending = BreakingVelocityEngine.prioritize_pending(pending)
 
         recent_sent_titles = database.get_recent_news_titles(hours=24)
+        recent_kh_headlines = database.get_recent_khmer_headlines(hours=24)
+        analyses_this_cycle = 0
         for it in pending:
             title = it["title"]
             desc = it.get("description", "")
@@ -2466,7 +2474,8 @@ class XAUUSDNewsAssistantBot:
             # Dynamically evaluate Breaking Velocity & Multi-Wire Consensus
             velocity_info = it.get("velocity_eval") or BreakingVelocityEngine.evaluate_velocity(it)
             is_ultra = velocity_info.get("is_ultra_breaking", False)
-            required_gap = velocity_info.get("required_gap", BREAKING_ALERT_MIN_GAP)
+            min_cfg_gap = BREAKING_ULTRA_MIN_GAP if is_ultra else BREAKING_ALERT_MIN_GAP
+            required_gap = max(min_cfg_gap, velocity_info.get("required_gap", min_cfg_gap))
             bypass_cooldown = velocity_info.get("bypass_cooldown", False)
             wire_sources = velocity_info.get("consensus_sources", [])
             if wire_sources:
@@ -2606,6 +2615,12 @@ class XAUUSDNewsAssistantBot:
                 self._broadcasted_titles_cache.add(title.lower())
                 continue
 
+            # Cap heavy article-HTML + AI analysis calls per loop cycle to prevent Render CPU/RAM spikes
+            if analyses_this_cycle >= max(1, MAX_BREAKING_ANALYSES_PER_CYCLE):
+                logger.info(f"[RENDER CYCLE BUDGET] Reached max {MAX_BREAKING_ANALYSES_PER_CYCLE} AI analyses this cycle. Deferring remaining {len(pending)} candidates.")
+                break
+            analyses_this_cycle += 1
+
             # Enrich short description if needed
             desc = it.get("description", "")
             if len(desc) < 120:
@@ -2642,7 +2657,6 @@ class XAUUSDNewsAssistantBot:
 
             # Direct Khmer Headline Deduplication Shield
             hl_km = (analysis.get("headline_km") or "").strip() if isinstance(analysis, dict) else ""
-            recent_kh_headlines = database.get_recent_khmer_headlines(hours=24)
             if hl_km and GoldNewsFilter.is_khmer_duplicate_or_similar(hl_km, recent_kh_headlines):
                 logger.info(f"[KHMER HEADLINE DEDUPLICATION] Dropping '{title}' - Khmer headline '{hl_km}' repeats recent story.")
                 self.news_collector.clear_item(news_id=it["id"], link=it.get("link", ""), title=title)
@@ -2761,7 +2775,7 @@ class XAUUSDNewsAssistantBot:
             db_last_ts = float(database.get_state("last_breaking_alert_ts") or "0")
             local_elapsed = now_pre - max(self._last_breaking_sent_ts, db_last_ts)
             effective_pre_gap = min(fresh_elapsed, local_elapsed) if local_elapsed > 0 else fresh_elapsed
-            min_post_gap = 120.0 if is_ultra else max(required_gap, 180.0)
+            min_post_gap = max(required_gap, BREAKING_ULTRA_MIN_GAP if is_ultra else BREAKING_ALERT_MIN_GAP)
             if effective_pre_gap < min_post_gap:
                 logger.info(f"[CHANNEL COLLISION PREVENTED] Pre-flight gap is {effective_pre_gap:.1f}s (< {min_post_gap}s required). Deferring to next cycle.")
                 break
@@ -2834,12 +2848,6 @@ class XAUUSDNewsAssistantBot:
                         database.set_state("last_channel_post_id", str(new_msg_id))
                     if photo:
                         self._record_image_sent_in_channel(photo)
-                    # INSTANT SUB-SECOND POST-BROADCAST AUDIT:
-                    # Immediately scans live channel to purge any concurrent duplicate within milliseconds!
-                    try:
-                        self.audit_live_channel_and_heal()
-                    except Exception as ae:
-                        logger.debug(f"[Post-broadcast audit error] {ae}")
 
             # Increment daily broadcast counter
             today_count = int(database.get_state(f"daily_breaking_count_{today_key}") or "0")
@@ -2849,7 +2857,15 @@ class XAUUSDNewsAssistantBot:
             self.news_collector.clear_item(news_id=it["id"], link=it.get("link", ""), title=title)
             database.clear_news_from_data(it["id"], title, it.get("source", ""), headline_km=hl_km, link=it.get("link", ""))
             self._broadcasted_titles_cache.add(title.lower())
+            if len(self._broadcasted_titles_cache) > 1000:
+                for _ in range(len(self._broadcasted_titles_cache) - 500):
+                    self._broadcasted_titles_cache.pop()
             pending.clear()
+            try:
+                import gc
+                gc.collect()
+            except Exception:
+                pass
 
             logger.info(f"[BREAKING NEWS APPROVED & BROADCASTED] '{title}' sent. Data purged immediately. Real-time cadence active.")
             break
@@ -2929,8 +2945,8 @@ class XAUUSDNewsAssistantBot:
             except Exception as e:
                 logger.debug(f"[RAM Caching Engine] Background cycle warning: {e}")
 
-            # Sleep 6 seconds before refreshing cache in background
-            time.sleep(6.0)
+            # Sleep PREWARM_INTERVAL seconds before refreshing cache in background (Render CPU/network guard)
+            time.sleep(max(10.0, PREWARM_INTERVAL))
 
     def start_loop(self):
         """
@@ -2950,9 +2966,9 @@ class XAUUSDNewsAssistantBot:
         last_background_check = 0.0
         background_interval = 30  # Responsive background check interval (30s)
         last_breaking_check = 0.0
-        breaking_interval = 15.0  # High-speed breaking news monitor (every 15s, saves 87% bandwidth)
+        breaking_interval = max(20.0, BREAKING_CHECK_INTERVAL)  # Paced breaking news monitor (45s default for Render stability)
         last_channel_audit = 0.0
-        channel_audit_interval = 180.0  # Autonomous self-healing audit (every 3m, saves 99% bandwidth)
+        channel_audit_interval = 300.0  # Autonomous self-healing audit (every 5m to save Render CPU/bandwidth)
         last_signal_check = 0.0
         signal_interval = 30.0    # Real-time high-speed signals & trade trailing monitor (every 30s)
 

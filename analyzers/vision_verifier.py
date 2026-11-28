@@ -20,6 +20,15 @@ class VisionQualityGate:
     """
 
     _VERIFIED_CACHE = {}  # hash -> dict(is_valid, reason, detected_subject)
+    _MAX_CACHE_SIZE = 256
+
+    @classmethod
+    def _cache_put(cls, img_hash: str, value: dict):
+        if len(cls._VERIFIED_CACHE) >= cls._MAX_CACHE_SIZE:
+            # Evict oldest entry to keep RAM bounded on Render 512MB tier
+            oldest_key = next(iter(cls._VERIFIED_CACHE))
+            cls._VERIFIED_CACHE.pop(oldest_key, None)
+        cls._VERIFIED_CACHE[img_hash] = value
 
     @classmethod
     def verify_image(cls, image_bytes: bytes, headline: str, summary: str = "") -> dict:
@@ -86,7 +95,7 @@ Answer in STRICT JSON format:
                         data = resp.json()
                         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
                         parsed = json.loads(raw_text)
-                        cls._VERIFIED_CACHE[img_hash] = parsed
+                        cls._cache_put(img_hash, parsed)
                         logger.info(
                             f"[VisionQualityGate] Result for '{headline[:40]}...': "
                             f"valid={parsed.get('is_valid')} | subject='{parsed.get('detected_subject')}' | "
@@ -134,11 +143,11 @@ Answer in STRICT JSON format:
                     "reason": "Passed high-fidelity structural editorial gate (Gemini quota fallback)",
                     "detected_subject": "Authentic verified editorial photo"
                 }
-                cls._VERIFIED_CACHE[img_hash] = fallback
+                cls._cache_put(img_hash, fallback)
                 return fallback
         except Exception as err:
             logger.warning(f"[VisionQualityGate] Structural verification error: {err}")
 
         fallback = {"is_valid": False, "reason": "Image failed structural verification and Gemini quota unavailable"}
-        cls._VERIFIED_CACHE[img_hash] = fallback
+        cls._cache_put(img_hash, fallback)
         return fallback

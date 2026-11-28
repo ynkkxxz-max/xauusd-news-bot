@@ -1,0 +1,159 @@
+import io
+import json
+import time
+import unittest
+from http.server import ThreadingHTTPServer
+from unittest.mock import MagicMock, patch
+
+import config
+import render_server
+from analyzers.breaking_velocity import BreakingVelocityEngine
+from analyzers.vision_verifier import VisionQualityGate
+from collectors.breaking_news import BreakingNewsCollector
+from main import XAUUSDNewsAssistantBot
+
+
+class _MockHTTPHandler(render_server.HealthHandler):
+    def __init__(self, path: str):
+        self.path = path
+        self.command = "GET"
+        self.headers = {}
+        self.rfile = io.BytesIO()
+        self.wfile = io.BytesIO()
+        self.status_code = None
+
+    def send_response(self, code, message=None):
+        self.status_code = code
+
+    def send_header(self, keyword, value):
+        pass
+
+    def end_headers(self):
+        pass
+
+
+class RenderThrottlingTests(unittest.TestCase):
+    def test_config_defaults_and_velocity_pacing(self):
+        self.assertGreaterEqual(config.BREAKING_ALERT_MIN_GAP, 300.0)
+        self.assertGreaterEqual(config.BREAKING_ULTRA_MIN_GAP, 180.0)
+        self.assertGreater(config.MAX_DAILY_BREAKING_NEWS, 0)
+        self.assertGreaterEqual(config.BREAKING_CHECK_INTERVAL, 30.0)
+        self.assertGreaterEqual(config.RSS_CACHE_TTL, 45.0)
+        self.assertLessEqual(config.RSS_MAX_WORKERS, 10)
+        self.assertGreaterEqual(config.PREWARM_INTERVAL, 20.0)
+
+        std = BreakingVelocityEngine.evaluate_velocity({"title": "Gold steady ahead of data", "description": ""})
+        ultra = BreakingVelocityEngine.evaluate_velocity({"title": "Missile strike hits shipping lane", "description": ""})
+        self.assertGreaterEqual(std["required_gap"], 600.0)
+        self.assertGreaterEqual(ultra["required_gap"], 300.0)
+
+    def test_render_server_uses_threading_and_health_routes(self):
+        self.assertTrue(issubclass(render_server._ReusableThreadingHTTPServer, ThreadingHTTPServer))
+        for path in ("/", "/health", "/healthz"):
+            handler = _MockHTTPHandler(path)
+            handler.do_GET()
+            self.assertEqual(handler.status_code, 200)
+            self.assertEqual(handler.wfile.getvalue(), b"OK")
+
+        status_handler = _MockHTTPHandler("/status")
+        status_handler.do_GET()
+        self.assertEqual(status_handler.status_code, 200)
+        payload = json.loads(status_handler.wfile.getvalue().decode("utf-8"))
+        self.assertIn("breaking_min_gap_s", payload)
+        self.assertIn("max_daily_breaking", payload)
+        self.assertIn("rss_max_workers", payload)
+
+    def test_bounded_caches_prevent_ram_growth(self):
+        collector = BreakingNewsCollector()
+        for i in range(3050):
+            collector.clear_item(news_id=f"id_{i}", title=f"title {i}")
+        self.assertLessEqual(len(collector._cleared_ids), 3000)
+        self.assertLessEqual(len(collector._cleared_titles), 3000)
+
+        VisionQualityGate._VERIFIED_CACHE.clear()
+        for i in range(300):
+            VisionQualityGate._cache_put(f"hash_{i}", {"is_valid": True})
+        self.assertLessEqual(len(VisionQualityGate._VERIFIED_CACHE), VisionQualityGate._MAX_CACHE_SIZE)
+        VisionQualityGate._VERIFIED_CACHE.clear()
+
+    def test_check_breaking_news_respects_cooldown_before_rss_fetch(self):
+        bot = XAUUSDNewsAssistantBot.__new__(XAUUSDNewsAssistantBot)
+        bot._is_standby_mode = False
+        bot._last_cloud_check_ts = time.time()
+        bot._last_breaking_sent_ts = time.time() - 30.0
+        bot._broadcasted_titles_cache = set()
+        bot.news_collector = MagicMock()
+        bot._channel_time_since_last_post = MagicMock(return_value=9999.0)
+
+        with patch("main.database.get_state", return_value=str(time.time() - 30.0)):
+            bot.check_breaking_news()
+
+        bot.news_collector.fetch_latest_news.assert_not_called()
+
+    def test_check_breaking_news_throttles_daily_cap_crisis_scans(self):
+        bot = XAUUSDNewsAssistantBot.__new__(XAUUSDNewsAssistantBot)
+        bot._is_standby_mode = False
+        bot._last_cloud_check_ts = time.time()
+        bot._last_breaking_sent_ts = 0.0
+        bot._last_cap_crisis_scan_ts = time.time() - 30.0
+        bot._broadcasted_titles_cache = set()
+        bot.news_collector = MagicMock()
+        bot._channel_time_since_last_post = MagicMock(return_value=9999.0)
+
+        def fake_get_state(key):
+            if key == "last_breaking_alert_ts":
+                return "0"
+            if key.startswith("daily_breaking_count_"):
+                return str(config.MAX_DAILY_BREAKING_NEWS)
+            return None
+
+        with patch("main.database.get_state", side_effect=fake_get_state):
+            bot.check_breaking_news()
+
+        bot.news_collector.fetch_latest_news.assert_not_called()
+
+    def test_check_breaking_news_caps_ai_analyses_per_cycle(self):
+        bot = XAUUSDNewsAssistantBot.__new__(XAUUSDNewsAssistantBot)
+        bot._is_standby_mode = False
+        bot._last_cloud_check_ts = time.time()
+        bot._last_breaking_sent_ts = 0.0
+        bot._broadcasted_titles_cache = set()
+        bot._channel_time_since_last_post = MagicMock(return_value=9999.0)
+        bot._get_channel_live_feed_state = MagicMock(return_value=(9999.0, [], [], {}, {}, []))
+        bot._is_already_in_telegram_channel = MagicMock(return_value=False)
+        bot._news_ts = MagicMock(return_value=time.time() - 60.0)
+        bot.news_collector = MagicMock()
+        bot.news_collector.fetch_latest_news.return_value = [
+            {
+                "id": f"n_{i}",
+                "title": f"Federal Reserve signals interest rate decision shift #{i}",
+                "description": "Detailed macroeconomic coverage exceeding one hundred and twenty characters so enrichment does not trigger external HTTP fetches during unit testing.",
+                "source": "Reuters",
+                "link": f"https://reuters.com/article-{i}",
+            }
+            for i in range(6)
+        ]
+        bot.analyzer = MagicMock()
+        bot.analyzer.analyze_breaking_news.return_value = {"is_clear": False}
+
+        with (
+            patch("main.database.get_state", return_value="0"),
+            patch("main.database.is_news_sent", return_value=False),
+            patch("main.database.is_link_already_broadcasted", return_value=False),
+            patch("main.database.is_title_already_broadcasted", return_value=False),
+            patch("main.database.get_recent_news_titles", return_value=[]),
+            patch("main.database.get_recent_khmer_headlines", return_value=[]),
+            patch("main.database.record_news_sent"),
+            patch("main.GoldNewsFilter.is_gold_relevant", return_value=True),
+            patch("main.GoldNewsFilter.is_high_importance", return_value=True),
+            patch("main.GoldNewsFilter.get_news_clusters", return_value=[]),
+            patch("main.GoldNewsFilter.get_news_entities", return_value=[]),
+            patch("main.GoldNewsFilter.is_duplicate_or_similar", return_value=False),
+        ):
+            bot.check_breaking_news()
+
+        self.assertEqual(bot.analyzer.analyze_breaking_news.call_count, config.MAX_BREAKING_ANALYSES_PER_CYCLE)
+
+
+if __name__ == "__main__":
+    unittest.main()

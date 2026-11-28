@@ -7,7 +7,8 @@ import logging
 import threading
 import urllib.request
 from pathlib import Path
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 # Explicitly ensure root and subpackages are in sys.path
 BASE_DIR = Path(__file__).resolve().parent
@@ -46,7 +47,8 @@ class HealthHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if handle_tradingview(self):
             return
-        if "/api/signal" in self.path or "/api/active_signal" in self.path:
+        req_path = urlparse(self.path).path
+        if req_path in ("/api/signal", "/api/active_signal"):
             self.send_response(200)
             self.send_header("Content-type", "application/json; charset=utf-8")
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -60,23 +62,35 @@ class HealthHandler(BaseHTTPRequestHandler):
                 self.wfile.write(b"{}")
             return
 
-        if self.path == "/status":
+        if req_path == "/status":
             self.send_response(200)
             self.send_header("Content-type", "application/json; charset=utf-8")
+            self.send_header("Connection", "close")
             self.end_headers()
+            from config import (
+                BREAKING_ALERT_MIN_GAP, MAX_DAILY_BREAKING_NEWS,
+                BREAKING_CHECK_INTERVAL, RSS_CACHE_TTL, RSS_MAX_WORKERS
+            )
             data = {
                 "bot_running": _bot_instance is not None,
                 "bot_stage": _bot_stage,
                 "last_error": _last_error,
-                "uptime_seconds": time.time() - _start_time,
+                "uptime_seconds": round(time.time() - _start_time, 1),
                 "uptime_hours": round((time.time() - _start_time) / 3600.0, 2),
                 "has_telegram_token": bool(os.getenv("TELEGRAM_BOT_TOKEN")),
                 "telegram_chat_id": os.getenv("TELEGRAM_CHAT_ID", ""),
                 "has_gemini_key": bool(os.getenv("GEMINI_API_KEY")),
                 "render_url": os.getenv("RENDER_EXTERNAL_URL", "https://xauusd-news-bot-1-a6gh.onrender.com"),
+                "breaking_min_gap_s": BREAKING_ALERT_MIN_GAP,
+                "max_daily_breaking": MAX_DAILY_BREAKING_NEWS,
+                "breaking_check_interval_s": BREAKING_CHECK_INTERVAL,
+                "rss_cache_ttl_s": RSS_CACHE_TTL,
+                "rss_max_workers": RSS_MAX_WORKERS,
             }
             if _bot_instance:
-                data["last_breaking_sent_ts"] = getattr(_bot_instance, "_last_breaking_sent_ts", 0)
+                last_sent = getattr(_bot_instance, "_last_breaking_sent_ts", 0)
+                data["last_breaking_sent_ts"] = last_sent
+                data["cooldown_remaining_s"] = round(max(0.0, BREAKING_ALERT_MIN_GAP - (time.time() - last_sent)), 1) if last_sent else 0.0
                 data["broadcasted_cache_count"] = len(getattr(_bot_instance, "_broadcasted_titles_cache", set()))
             self.wfile.write(json.dumps(data, indent=2).encode("utf-8"))
             return
@@ -92,11 +106,16 @@ class HealthHandler(BaseHTTPRequestHandler):
         pass # Suppress HTTP access log noise
 
 
+class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 def run_http_server():
     port = int(os.getenv("PORT", "10000"))
-    print(f"[HTTP Health] Starting HTTP health server on 0.0.0.0:{port}...", flush=True)
+    print(f"[HTTP Health] Starting threaded HTTP health server on 0.0.0.0:{port}...", flush=True)
     try:
-        server = HTTPServer(("0.0.0.0", port), HealthHandler)
+        server = _ReusableThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
         print(f"[HTTP Health] Successfully bound and listening on 0.0.0.0:{port}! Ready for UptimeRobot / Render Health Check.", flush=True)
         server.serve_forever()
     except Exception as e:
@@ -122,12 +141,22 @@ def run_self_pinger():
 
 def run_memory_guard():
     """
-    Periodic garbage collection watchdog to prevent memory leaks over 30+ days of 24/7 continuous operation.
-    Guarantees RAM usage strictly stays well under Render's 512MB free tier limit!
+    Periodic garbage collection and cache-trim watchdog to prevent memory leaks over 30+ days of 24/7 operation.
+    Guarantees RAM usage stays well under Render's 512MB free tier limit!
     """
     while True:
-        time.sleep(180) # Every 3 minutes
+        time.sleep(120) # Every 2 minutes
         try:
+            if _bot_instance is not None:
+                titles_cache = getattr(_bot_instance, "_broadcasted_titles_cache", None)
+                if isinstance(titles_cache, set) and len(titles_cache) > 1000:
+                    # Keep bounded size without dropping everything
+                    for _ in range(len(titles_cache) - 500):
+                        titles_cache.pop()
+                healed_cache = getattr(_bot_instance, "_healed_posts_cache", None)
+                if isinstance(healed_cache, dict) and len(healed_cache) > 200:
+                    for k in list(healed_cache.keys())[:len(healed_cache) - 100]:
+                        healed_cache.pop(k, None)
             collected = gc.collect()
             logger.debug(f"[MemoryGuard] Periodic GC collected {collected} objects.")
         except Exception:

@@ -8,6 +8,13 @@ import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone
 import requests
+from requests.adapters import HTTPAdapter
+
+try:
+    from config import RSS_CACHE_TTL, RSS_MAX_WORKERS
+except ImportError:
+    RSS_CACHE_TTL = 60.0
+    RSS_MAX_WORKERS = 8
 
 logger = logging.getLogger(__name__)
 
@@ -116,10 +123,20 @@ class BreakingNewsCollector:
         self.headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         }
-        # In-memory cleared sets for immediate data purging after sending
+        self._session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=max(4, RSS_MAX_WORKERS), pool_maxsize=max(4, RSS_MAX_WORKERS))
+        self._session.mount("http://", adapter)
+        self._session.mount("https://", adapter)
+        # In-memory cleared sets for immediate data purging after sending (bounded for 512MB RAM safety)
         self._cleared_ids = set()
         self._cleared_links = set()
         self._cleared_titles = set()
+
+    @staticmethod
+    def _trim_set(target_set: set, max_len: int = 3000):
+        if len(target_set) > max_len:
+            for _ in range(len(target_set) - (max_len // 2)):
+                target_set.pop()
 
     def clear_item(self, news_id: str = "", link: str = "", title: str = ""):
         """
@@ -128,14 +145,17 @@ class BreakingNewsCollector:
         """
         if news_id:
             self._cleared_ids.add(str(news_id).strip())
+            self._trim_set(self._cleared_ids)
         if link:
             clean_l = link.split("?")[0].rstrip("/").lower()
             self._cleared_links.add(clean_l)
             slug = clean_l.split("/")[-1]
             if len(slug) >= 8:
                 self._cleared_links.add(slug)
+            self._trim_set(self._cleared_links)
         if title:
             self._cleared_titles.add(title.strip().lower())
+            self._trim_set(self._cleared_titles)
         logger.info(f"[DATA CLEARED] News item '{title[:50]}' purged from data pool immediately.")
 
     def is_cleared(self, item_id: str, link: str = "", title: str = "") -> bool:
@@ -264,11 +284,11 @@ class BreakingNewsCollector:
         return ""
 
     def _fetch_single_feed(self, source_name: str, feed_url: str) -> list:
-        """Fetches and parses a single RSS feed."""
+        """Fetches and parses a single RSS feed with pooled connections and memory bounds."""
         items = []
         try:
-            resp = requests.get(feed_url, headers=self.headers, timeout=6)
-            if resp.status_code == 200:
+            resp = self._session.get(feed_url, headers=self.headers, timeout=(4, 6))
+            if resp.status_code == 200 and resp.content and len(resp.content) <= 2_000_000:
                 root = ET.fromstring(resp.content)
                 channel = root.find("channel")
                 if channel is not None:
@@ -391,10 +411,11 @@ class BreakingNewsCollector:
     _global_cached_items = []
     _global_last_fetch_ts = 0.0
 
-    def fetch_latest_news(self, max_age: float = 25.0) -> list:
-        """Fetches news items from established 7-pillar market feeds with in-memory TTL caching to protect Render 5GB bandwidth."""
+    def fetch_latest_news(self, max_age: float = None) -> list:
+        """Fetches news items from established 7-pillar market feeds with in-memory TTL caching to protect Render CPU/RAM/bandwidth."""
+        ttl = RSS_CACHE_TTL if max_age is None else max_age
         now = time.time()
-        if BreakingNewsCollector._global_cached_items and (now - BreakingNewsCollector._global_last_fetch_ts) < max_age:
+        if BreakingNewsCollector._global_cached_items and (now - BreakingNewsCollector._global_last_fetch_ts) < ttl:
             return BreakingNewsCollector._global_cached_items
 
         items = []
@@ -402,8 +423,9 @@ class BreakingNewsCollector:
         seen_titles_norm = set()
         seen_slugs = set()
 
-        # Concurrent parallel fetch across all 21 feeds for sub-second delivery
-        with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
+        # Bounded concurrent fetch to prevent thread/CPU/RAM spikes on Render Free Tier
+        workers = max(2, min(int(RSS_MAX_WORKERS), len(RSS_FEEDS)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
             futures = [
                 executor.submit(self._fetch_single_feed, s_name, f_url)
                 for s_name, f_url in RSS_FEEDS
