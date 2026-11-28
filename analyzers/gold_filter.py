@@ -118,7 +118,7 @@ TRIVIAL_AND_LOW_IMPACT_PATTERNS = [
     # Minor fund shareholdings, 13F filings, and routine minor stock transactions
     r"\b(\d+[,.]?\d*\s*shares in|purchased shares in|acquires shares in|stake in|holdings in|sec filing|form 13f|institutional investors? buy|portfolio update|shares bought|buys \d+[,.]?\d*\s*shares)\b",
     # Local political party polls / elections / voter demographics
-    r"\b(election gains|young voters|poll shows|poised for election|local election|party primary|parliamentary debate|local council|local politics)\b",
+    r"\b(election gains|young voters|poll shows|poised for election|local election|mayoral|mayor race|municipal election|city council|gubernatorial|party primary|parliamentary debate|local council|local politics)\b",
     # Speculative preview questions and routine chatter
     r"\b(what comes next|what to expect|ahead of the rba|ahead of the boe|ahead of the fed|ahead of the boj|what next for)\b",
     # Routine unannounced visits / meetings without policy announcements
@@ -157,7 +157,7 @@ class GoldNewsFilter:
         "fomc", "fed rate", "rate decision", "interest rate", "cpi", "nfp", "non-farm", 
         "nonfarm", "pce", "inflation rises", "inflation falls", "powell speech", "warsh speech", "kevin warsh", "fed chair",
         "emergency cut", "surprise hike", "war escalates", "missile", "military attack", "airstrike", "drone strike", "invasion", "nuclear",
-        "central bank reserves", "taiwan", "red sea crisis", "geopolitical shock", "strait of hormuz",
+        "central bank reserves", "taiwan strait", "taiwan conflict", "taiwan blockade", "taiwan invasion", "red sea crisis", "geopolitical shock", "strait of hormuz",
         "ai breakthrough", "tech disruption", "liquidity crisis", "market plunge", "gold surges",
         "flash crash", "sharp spike", "tariff hike", "sanctions", "bank failure", "default", "sovereign debt",
         "de-dollarization", "unprecedented move", "emergency meeting", "cyberattack",

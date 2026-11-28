@@ -165,6 +165,7 @@ class RenderThrottlingTests(unittest.TestCase):
             "North Korea faked artillery shell test photos, NK News reports",
             "Asian airlines face hard choices as jet fuel costs rise",
             "Taiwan develops local AI model to assist dementia patients",
+            "A Critic of Beijing Falls Short in Taiwan’s Key Mayoral Election",
         ]
         for t in minor_titles:
             self.assertFalse(GoldNewsFilter.is_high_importance(t, ""), f"Should reject minor story: {t}")
