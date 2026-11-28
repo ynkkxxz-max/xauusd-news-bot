@@ -13,6 +13,7 @@ from analyzers.gold_filter import GoldNewsFilter
 from analyzers.semantic_deduplicator import SemanticEventDeduplicator
 from analyzers.vision_verifier import VisionQualityGate
 from collectors.breaking_news import BreakingNewsCollector
+from collectors.gold_price_card import DailyGoldPriceCardBuilder
 from formatters.khmer_formatter import sanitize_khmer_spelling
 from main import XAUUSDNewsAssistantBot
 
@@ -216,6 +217,18 @@ class RenderThrottlingTests(unittest.TestCase):
             SemanticEventDeduplicator._cache_put(f"k_{i}", (False, "ok"))
         self.assertLessEqual(len(SemanticEventDeduplicator._DEDUP_CACHE), SemanticEventDeduplicator._MAX_CACHE_SIZE)
         SemanticEventDeduplicator._DEDUP_CACHE.clear()
+
+    def test_new_gold_card_template_renders_without_old_evening_template(self):
+        from pathlib import Path
+        self.assertFalse((config.BASE_DIR / "assets" / "gold_card_base_template_evening.png").exists())
+        self.assertTrue((config.BASE_DIR / "assets" / "gold_card_base_template.png").exists())
+        builder = DailyGoldPriceCardBuilder()
+        html = builder._build_card_html("$4,405", "$440", "$3,653", "28/11/2026", hide_dynamic=False)
+        self.assertNotIn("07:00", html)
+        self.assertIn("28/11/2026", html)
+        png = builder._render_with_pillow("$4,405", "$440", "$3,653", "ថ្ងៃ 28/11/2026")
+        self.assertIsNotNone(png)
+        self.assertGreater(len(png), 100000)
 
 
 if __name__ == "__main__":

@@ -1,14 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Daily Gold Price Graphic Card Builder (Ultra HD HTML5/Canvas).
+Daily Gold Price Graphic Card Builder (Ultra HD HTML5/Canvas & Pillow Template).
 Renders high-resolution 1080x1080 graphic card featuring:
-- 3D Gold Title: "ហាងឆេងមាស" and Subtitle "តម្លៃមាសថ្ងៃនេះ"
-- 3 Clean White Rounded Pill Cards:
-  1. តម្លឹង:  $X,XXX
-  2. ជី:     $XXX
-  3. អោន:   $X,XXX
-- Dynamic Date/Time Footer: "ថ្ងៃ DD/MM/YYYY   ម៉ោង 07:00 ព្រឹក"
-- Authentic Gold Bullion and Glowing Candlesticks Background
+- 3D Metallic Gold Title: "ហាងឆេងមាស"
+- Clean Date Badge: "ថ្ងៃ DD/MM/YYYY" (no fixed 07:00 time stamp)
+- 3 Crisp White Pill Cards:
+  1. 1 តម្លឹង   $X,XXX
+  2. 1 ជី       $XXX
+  3. 1 អោន     $X,XXX
 """
 
 import base64
@@ -34,7 +33,24 @@ class DailyGoldPriceCardBuilder:
             r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
         ]
         self._bg_b64 = None
+        self._fonts_b64 = {}
         self._load_background()
+        self._load_fonts()
+
+    def _load_fonts(self):
+        font_map = {
+            "koulen": BASE_DIR / "assets" / "Koulen-Regular.ttf",
+            "kantumruy": BASE_DIR / "assets" / "KantumruyPro.ttf",
+            "outfit_black": BASE_DIR / "assets" / "Outfit-Black.ttf",
+            "outfit": BASE_DIR / "assets" / "Outfit.ttf",
+        }
+        for key, path in font_map.items():
+            if path.exists():
+                try:
+                    with open(path, "rb") as ff:
+                        self._fonts_b64[key] = base64.b64encode(ff.read()).decode("utf-8")
+                except Exception:
+                    pass
 
     def _load_background(self):
         bg_files = [
@@ -93,232 +109,19 @@ class DailyGoldPriceCardBuilder:
             chi_str = f"${round(chi_price):,}"
             oz_str = f"${round(oz_price):,}"
 
-            # 2. Extract date and format session footer
+            # 2. Extract date (Strictly date only: ថ្ងៃ DD/MM/YYYY, zero fixed 07:00 time)
             now_kh = datetime.now(CAMBODIA_TZ)
             date_str = price_data.get("date_str") or now_kh.strftime("%d/%m/%Y")
-            
-            # Determine morning ("07:00 ព្រឹក") vs evening ("07:00 យប់")
-            session_lower = str(session).lower() if session else ""
-            if (
-                session == "evening"
-                or "យប់" in session_lower
-                or "19" in session_lower
-                or "pm" in session_lower
-                or (session == "auto" and now_kh.hour >= 12)
-            ):
-                time_label = "ម៉ោង 07:00 យប់"
-            elif (
-                session == "morning"
-                or "ព្រឹក" in session_lower
-                or "am" in session_lower
-                or (session == "auto" and now_kh.hour < 12)
-            ):
-                time_label = "ម៉ោង 07:00 ព្រឹក"
-            else:
-                time_label = "ម៉ោង 07:00 យប់" if now_kh.hour >= 12 else "ម៉ោង 07:00 ព្រឹក"
+            footer_str = f"ថ្ងៃ {date_str}"
 
-            footer_str = f"ថ្ងៃ {date_str}   {time_label}"
-
-            # 3. Build HTML
-            bg_data_url = f"data:image/jpeg;base64,{self._bg_b64}" if self._bg_b64 else ""
-
-            html_content = f"""<!DOCTYPE html>
-<html lang="km">
-<head>
-  <meta charset="UTF-8">
-  <title>Daily Gold Price Card</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@600;700;800&family=Koulen&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet">
-  <style>
-    * {{
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }}
-    body {{
-      width: 1080px;
-      height: 1080px;
-      overflow: hidden;
-      background: #080c14;
-      font-family: 'Kantumruy Pro', sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }}
-
-    .bg-image {{
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: url('{bg_data_url}') center/cover no-repeat;
-      filter: brightness(0.95) contrast(1.18) saturate(1.3);
-      z-index: 1;
-    }}
-    .bg-darkener {{
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: radial-gradient(circle at center, rgba(10, 14, 24, 0.3) 0%, rgba(4, 6, 10, 0.85) 100%);
-      z-index: 2;
-    }}
-
-    .main-card {{
-      position: relative;
-      z-index: 10;
-      width: 950px;
-      height: 950px;
-      background: rgba(12, 17, 26, 0.78);
-      border-radius: 56px;
-      border: 2px solid rgba(255, 215, 0, 0.6);
-      box-shadow: 
-        0 40px 100px rgba(0, 0, 0, 0.92),
-        0 0 60px rgba(245, 158, 11, 0.28),
-        inset 0 1px 2px rgba(255, 255, 255, 0.35);
-      backdrop-filter: blur(28px) saturate(180%);
-      padding: 50px 50px 60px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 38px;
-    }}
-
-    .header-box {{
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }}
-    .header-title {{
-      font-family: 'Koulen', sans-serif;
-      font-size: 110px;
-      line-height: 1.0;
-      letter-spacing: 2px;
-      color: #ffd700;
-      background: linear-gradient(180deg, #ffffff 0%, #fff2a3 25%, #ffd700 55%, #e6a800 80%, #996300 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 30px rgba(255, 215, 0, 0.6));
-    }}
-    .header-datetime-badge {{
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 8px 36px;
-      background: rgba(255, 215, 0, 0.12);
-      border: 1.5px solid rgba(255, 215, 0, 0.45);
-      border-radius: 30px;
-      margin-top: 6px;
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.25);
-    }}
-    .header-datetime-text {{
-      color: #ffe082;
-      font-family: 'Kantumruy Pro', sans-serif;
-      font-size: 32px;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-    }}
-    .header-divider {{
-      width: 520px;
-      height: 4px;
-      margin-top: 10px;
-      background: linear-gradient(90deg, transparent 0%, #ffd700 50%, transparent 100%);
-      border-radius: 2px;
-      box-shadow: 0 0 14px rgba(255, 215, 0, 0.85);
-    }}
-
-    .pills-container {{
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 26px;
-    }}
-    .pill-card {{
-      width: 100%;
-      height: 156px;
-      background: linear-gradient(180deg, #ffffff 0%, #f9fafb 100%);
-      border-radius: 42px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 55px;
-      box-shadow: 
-        0 20px 45px rgba(0, 0, 0, 0.5),
-        0 4px 10px rgba(0, 0, 0, 0.25),
-        inset 0 1px 1px rgba(255, 255, 255, 1);
-      border: 2px solid rgba(212, 175, 55, 0.65);
-      position: relative;
-      overflow: hidden;
-    }}
-    .pill-card::before {{
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: 14px;
-      background: linear-gradient(180deg, #ffd700 0%, #b45309 100%);
-      box-shadow: 0 0 10px rgba(245, 158, 11, 0.6);
-    }}
-    .pill-label {{
-      font-family: 'Kantumruy Pro', sans-serif;
-      font-size: 68px;
-      font-weight: 900;
-      color: #0f172a;
-      letter-spacing: 0.5px;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }}
-    .pill-value {{
-      font-family: 'Outfit', sans-serif;
-      font-size: 88px;
-      font-weight: 900;
-      color: #0b132b;
-      letter-spacing: -1.5px;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
-    }}
-  </style>
-</head>
-<body>
-  <div class="bg-image"></div>
-  <div class="bg-darkener"></div>
-
-  <div class="main-card">
-    <div class="header-box">
-      <div class="header-title">ហាងឆេងមាស</div>
-      <div class="header-datetime-badge">
-        <span class="header-datetime-text">{footer_str}</span>
-      </div>
-      <div class="header-divider"></div>
-    </div>
-
-    <div class="pills-container">
-      <div class="pill-card">
-        <span class="pill-label">1 តម្លឹង</span>
-        <span class="pill-value">{damlung_str}</span>
-      </div>
-      <div class="pill-card">
-        <span class="pill-label">1 ជី</span>
-        <span class="pill-value">{chi_str}</span>
-      </div>
-      <div class="pill-card">
-        <span class="pill-label">1 អោន</span>
-        <span class="pill-value">{oz_str}</span>
-      </div>
-    </div>
-  </div>
-</body>
-</html>
-"""
+            # 3. Build HTML (Fixed pixel coordinates so Chrome & Pillow template match 1:1)
+            html_content = self._build_card_html(
+                damlung_str=damlung_str,
+                chi_str=chi_str,
+                oz_str=oz_str,
+                date_str=date_str,
+                hide_dynamic=False,
+            )
 
             # 4. Render with headless browser if available, or fallback to Pillow
             browser_bin = self._find_browser()
@@ -368,6 +171,231 @@ class DailyGoldPriceCardBuilder:
             logger.error(f"[DailyGoldPriceCardBuilder] Exception generating card: {e}")
             return self._render_with_pillow(damlung_str, chi_str, oz_str, footer_str)
 
+    def _build_card_html(
+        self,
+        damlung_str: str,
+        chi_str: str,
+        oz_str: str,
+        date_str: str,
+        hide_dynamic: bool = False,
+    ) -> str:
+        """Builds the brand-new 1080x1080 VIP Gold Card HTML with embedded fonts and exact coordinates."""
+        bg_data_url = f"data:image/jpeg;base64,{self._bg_b64}" if self._bg_b64 else ""
+        koulen_src = f"data:font/ttf;base64,{self._fonts_b64['koulen']}" if "koulen" in self._fonts_b64 else ""
+        kantumruy_src = f"data:font/ttf;base64,{self._fonts_b64['kantumruy']}" if "kantumruy" in self._fonts_b64 else ""
+        outfit_src = f"data:font/ttf;base64,{self._fonts_b64.get('outfit_black') or self._fonts_b64.get('outfit', '')}"
+        dyn_vis = "hidden" if hide_dynamic else "visible"
+
+        return f"""<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8">
+  <title>Daily Gold Price Card</title>
+  <style>
+    @font-face {{ font-family: 'LocalKoulen'; src: url('{koulen_src}') format('truetype'); font-weight: 400 900; }}
+    @font-face {{ font-family: 'LocalKantumruy'; src: url('{kantumruy_src}') format('truetype'); font-weight: 400 900; }}
+    @font-face {{ font-family: 'LocalOutfit'; src: url('{outfit_src}') format('truetype'); font-weight: 700 900; }}
+
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    body {{
+      width: 1080px;
+      height: 1080px;
+      overflow: hidden;
+      background: #060911;
+      font-family: 'LocalKantumruy', 'Kantumruy Pro', sans-serif;
+      position: relative;
+    }}
+    .bg-image {{
+      position: absolute;
+      inset: 0;
+      background: url('{bg_data_url}') center/cover no-repeat;
+      filter: brightness(0.42) contrast(1.22) saturate(1.35);
+    }}
+    .bg-ambient {{
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(251, 191, 36, 0.24) 0%, transparent 55%),
+        radial-gradient(circle at 50% 85%, rgba(217, 119, 6, 0.16) 0%, transparent 60%),
+        linear-gradient(180deg, rgba(6, 9, 17, 0.55) 0%, rgba(4, 7, 14, 0.90) 100%);
+    }}
+    .main-card {{
+      position: absolute;
+      left: 55px;
+      top: 55px;
+      width: 970px;
+      height: 970px;
+      background: linear-gradient(160deg, rgba(16, 23, 38, 0.88) 0%, rgba(8, 12, 22, 0.94) 100%);
+      border-radius: 52px;
+      border: 2.5px solid rgba(251, 191, 36, 0.65);
+      box-shadow:
+        0 35px 90px rgba(0, 0, 0, 0.95),
+        0 0 70px rgba(245, 158, 11, 0.22),
+        inset 0 1.5px 2px rgba(255, 240, 179, 0.35);
+    }}
+    .inner-frame {{
+      position: absolute;
+      inset: 16px;
+      border-radius: 40px;
+      border: 1px solid rgba(251, 191, 36, 0.22);
+      pointer-events: none;
+    }}
+    .tag-pill {{
+      position: absolute;
+      top: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 26px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fcd34d;
+      font-family: 'LocalOutfit', sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 3px;
+    }}
+    .header-title {{
+      position: absolute;
+      top: 94px;
+      left: 0;
+      width: 100%;
+      text-align: center;
+      font-family: 'LocalKoulen', 'Koulen', sans-serif;
+      font-size: 112px;
+      line-height: 1.08;
+      background: linear-gradient(180deg, #ffffff 0%, #fef08a 30%, #fbbf24 62%, #b45309 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 28px rgba(251, 191, 36, 0.45));
+    }}
+    .date-badge {{
+      position: absolute;
+      top: 234px;
+      left: 255px;
+      width: 460px;
+      height: 58px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(251, 191, 36, 0.12) 0%, rgba(251, 191, 36, 0.22) 50%, rgba(251, 191, 36, 0.12) 100%);
+      border: 1.5px solid rgba(251, 191, 36, 0.55);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+    }}
+    .date-prefix {{
+      position: absolute;
+      left: 108px;
+      top: 0;
+      height: 56px;
+      line-height: 54px;
+      color: #fde68a;
+      font-family: 'LocalKantumruy', sans-serif;
+      font-size: 32px;
+      font-weight: 800;
+    }}
+    .date-value {{
+      position: absolute;
+      left: 164px;
+      top: 0;
+      width: 192px;
+      height: 56px;
+      line-height: 56px;
+      text-align: center;
+      color: #fffbeb;
+      font-family: 'LocalOutfit', sans-serif;
+      font-size: 33px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      visibility: {dyn_vis};
+    }}
+    .header-divider {{
+      position: absolute;
+      top: 316px;
+      left: 185px;
+      width: 600px;
+      height: 3px;
+      background: linear-gradient(90deg, transparent 0%, #fbbf24 50%, transparent 100%);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.85);
+    }}
+    .pill-row {{
+      position: absolute;
+      left: 60px;
+      width: 850px;
+      height: 158px;
+      border-radius: 36px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border: 2px solid rgba(217, 119, 6, 0.55);
+      box-shadow:
+        0 20px 40px rgba(0, 0, 0, 0.52),
+        inset 0 2px 2px rgba(255, 255, 255, 1);
+      overflow: hidden;
+    }}
+    .pill-row::before {{
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 16px;
+      background: linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #b45309 100%);
+    }}
+    .pill-1 {{ top: 356px; }}
+    .pill-2 {{ top: 544px; }}
+    .pill-3 {{ top: 732px; }}
+    .pill-label {{
+      position: absolute;
+      left: 58px;
+      top: 0;
+      height: 154px;
+      line-height: 154px;
+      font-family: 'LocalKantumruy', sans-serif;
+      font-size: 62px;
+      font-weight: 900;
+      color: #0f172a;
+    }}
+    .pill-value {{
+      position: absolute;
+      right: 52px;
+      top: 0;
+      height: 154px;
+      line-height: 154px;
+      font-family: 'LocalOutfit', sans-serif;
+      font-size: 86px;
+      font-weight: 900;
+      color: #0b132b;
+      letter-spacing: -1.5px;
+      visibility: {dyn_vis};
+    }}
+  </style>
+</head>
+<body>
+  <div class="bg-image"></div>
+  <div class="bg-ambient"></div>
+  <div class="main-card">
+    <div class="inner-frame"></div>
+    <div class="tag-pill">XAU/USD • SPOT GOLD</div>
+    <div class="header-title">ហាងឆេងមាស</div>
+    <div class="date-badge">
+      <span class="date-prefix">ថ្ងៃ</span>
+      <span class="date-value">{date_str}</span>
+    </div>
+    <div class="header-divider"></div>
+
+    <div class="pill-row pill-1">
+      <span class="pill-label">1 តម្លឹង</span>
+      <span class="pill-value">{damlung_str}</span>
+    </div>
+    <div class="pill-row pill-2">
+      <span class="pill-label">1 ជី</span>
+      <span class="pill-value">{chi_str}</span>
+    </div>
+    <div class="pill-row pill-3">
+      <span class="pill-label">1 អោន</span>
+      <span class="pill-value">{oz_str}</span>
+    </div>
+  </div>
+</body>
+</html>
+"""
+
     def _render_with_pillow(self, damlung_str: str, chi_str: str, oz_str: str, footer_str: str) -> Optional[bytes]:
         """Pillow-based Ultra-HD 1080x1080 Graphic Card Renderer for Zero-Dependency Linux Cloud environments."""
         try:
@@ -375,10 +403,7 @@ class DailyGoldPriceCardBuilder:
             from PIL import Image, ImageDraw, ImageFont
 
             # 1. Prefer Ultra-HD Pre-rendered Base Template (Zero font shaping dependency, 100% flawless Khmer)
-            is_evening = "យប់" in footer_str
-            tmpl_evening = BASE_DIR / "assets" / "gold_card_base_template_evening.png"
-            tmpl_morning = BASE_DIR / "assets" / "gold_card_base_template.png"
-            tmpl_path = tmpl_evening if is_evening else tmpl_morning
+            tmpl_path = BASE_DIR / "assets" / "gold_card_base_template.png"
             if tmpl_path.exists():
                 img = Image.open(tmpl_path).convert("RGB")
                 draw = ImageDraw.Draw(img)
@@ -386,25 +411,26 @@ class DailyGoldPriceCardBuilder:
                 f_outfit_black = BASE_DIR / "assets" / "Outfit-Black.ttf"
                 f_outfit = BASE_DIR / "assets" / "Outfit.ttf"
                 f_dejavu = BASE_DIR / "assets" / "DejaVuSans-Bold.ttf"
-                
+
                 font_file_price = f_outfit_black if f_outfit_black.exists() else (f_outfit if f_outfit.exists() else f_dejavu)
                 font_file_date = f_outfit_black if f_outfit_black.exists() else (f_outfit if f_outfit.exists() else f_dejavu)
-                
-                font_price = ImageFont.truetype(str(font_file_price), 88) if font_file_price.exists() else ImageFont.load_default()
-                font_date = ImageFont.truetype(str(font_file_date), 32) if font_file_date.exists() else ImageFont.load_default()
 
-                # Extract date dd/mm/yyyy from footer_str
+                font_price = ImageFont.truetype(str(font_file_price), 86) if font_file_price.exists() else ImageFont.load_default()
+                font_date = ImageFont.truetype(str(font_file_date), 33) if font_file_date.exists() else ImageFont.load_default()
+
                 import re
                 d_match = re.search(r'\d{2}/\d{2}/\d{4}', footer_str)
                 date_num = d_match.group(0) if d_match else datetime.now(CAMBODIA_TZ).strftime("%d/%m/%Y")
 
-                # Date overlay inside badge slot (between 'ថ្ងៃ' and 'ម៉ោង 07:00 ព្រឹក')
-                draw.text((434, 309), date_num, fill=(255, 224, 130), font=font_date, anchor="mm")
+                # Exact coordinates aligned with main-card (55, 55) + date-badge (255, 234) + pill-rows
+                # date-value center: x = 55 + 255 + 164 + (192/2) = 570, y = 55 + 234 + 28 = 317
+                draw.text((570, 317), date_num, fill=(255, 251, 235), font=font_date, anchor="mm")
 
-                # Prices aligned to the right inside the 3 white rounded pills (size 88, bold pitch-black #0b132b)
-                draw.text((885, 475), damlung_str, fill=(11, 19, 43), font=font_price, anchor="rm")
-                draw.text((885, 657), chi_str, fill=(11, 19, 43), font=font_price, anchor="rm")
-                draw.text((885, 839), oz_str, fill=(11, 19, 43), font=font_price, anchor="rm")
+                # Prices right-aligned inside the 3 white rounded pills:
+                # x = 55 + 60 + 850 - 52 = 913; y = 55 + top + 77
+                draw.text((913, 488), damlung_str, fill=(11, 19, 43), font=font_price, anchor="rm")
+                draw.text((913, 676), chi_str, fill=(11, 19, 43), font=font_price, anchor="rm")
+                draw.text((913, 864), oz_str, fill=(11, 19, 43), font=font_price, anchor="rm")
 
                 out = io.BytesIO()
                 img.save(out, format="PNG", quality=95)
