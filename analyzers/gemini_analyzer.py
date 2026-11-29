@@ -569,7 +569,11 @@ class GeminiAnalyzer:
         prompt = (
             "You are a strict Khmer Royal Academy (Chuon Nath dictionary) & English Financial Copy Editor.\n"
             "Carefully inspect EVERY single Khmer word, vowel, subscript (ជើងអក្សរ), consonant, spacing, AND EVERY English proper noun / acronym in the draft below.\n"
-            "Fix ANY spelling typo (e.g. missing letters, broken vowels, fused words like 'USD)ទទួល', awkward literal phrasing, English spelling/capitalization errors like 'Houthi', 'OPEC+', 'NVIDIA', 'TSMC', 'Strait of Hormuz').\n"
+            "Fix ANY of these defects:\n"
+            "1. Spelling typos, broken/orphan dependent vowels (e.g. 'ដល់ាតុល្យភាព' -> 'ដល់តុល្យភាព', dotted-circle '◌ា' after '់'/'ះ'/space), missing letters ('ឿរ៉ង់' -> 'អ៊ីរ៉ង់'), or fused words ('USD)ទទួល').\n"
+            "2. Missing object nouns after transitive verbs (e.g. 'បង្កើនលើថ្លៃប្រេង' -> 'បង្កើនសម្ពាធលើថ្លៃប្រេង').\n"
+            "3. Ensure headline_km has a clear active Khmer verb (NOT a passive noun-only title like 'ទស្សនវិស័យទីផ្សារថាមពល OPEC+').\n"
+            "4. English proper noun / acronym spelling & capitalization ('Houthi', 'OPEC+', 'NVIDIA', 'TSMC', 'Strait of Hormuz').\n"
             "Preserve exact facts, concise mobile length, 2 short paragraphs separated by '\\n\\n' in key_event, and exact impact badge ('🔶 ហានិភ័យទីផ្សារ៖\\n...' or '🔹 ផលវិជ្ជមាន៖\\n...'). Do NOT add colons or ellipsis to headline_km.\n\n"
             f"Draft headline_km: {headline_km}\n"
             f"Draft key_event: {key_event}\n"

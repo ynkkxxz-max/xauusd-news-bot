@@ -414,6 +414,26 @@ class RenderThrottlingTests(unittest.TestCase):
             data = InternetImageFetcher._download_capped("https://example.com/huge.jpg", max_bytes=5 * 1024 * 1024)
         self.assertEqual(data, b"")
 
+    def test_macro_topic_outranks_unnamed_country_leader(self):
+        from collectors.story_image_builder import StoryImageBuilder
+
+        hl = "OPEC+ set to keep oil output unchanged as Iran war, capacity rifts persist"
+        recorded = []
+        with patch.object(StoryImageBuilder, "is_asset_on_cooldown", return_value=False), \
+             patch.object(StoryImageBuilder, "is_image_visually_duplicate", return_value=False), \
+             patch.object(StoryImageBuilder, "record_asset_used", side_effect=lambda k: recorded.append(k)):
+            img = StoryImageBuilder._build_image_candidate({"title": hl, "description": ""}, "OPEC+ រក្សាផលិតកម្មប្រេង")
+
+        self.assertIsNotNone(img)
+        self.assertTrue(recorded and recorded[0].startswith("topic_crude_oil"), f"Expected crude_oil topic, got {recorded}")
+
+    def test_sanitize_khmer_spelling_strips_orphan_dependent_vowels(self):
+        from formatters.khmer_formatter import sanitize_khmer_spelling
+
+        raw = "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់ាតុល្យភាព"
+        cleaned = sanitize_khmer_spelling(raw)
+        self.assertEqual(cleaned, "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់តុល្យភាព")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -623,29 +623,10 @@ class StoryImageBuilder:
                     except Exception as e:
                         logger.warning(f"[StoryImageBuilder] Failed reading brand image {b_path}: {e}")
 
-        # Step 6.5: Sovereign State Leader Portrait Fallback
-        # When a major country is featured in headline/state action and no specific leader was named,
-        # use that nation's leader portrait if available and not on 4-hour cooldown (e.g. Russia -> Putin, North Korea -> Kim Jong Un)
-        if len(headline_leaders) == 0 and len(detected_countries) >= 1:
-            for c_info in detected_countries:
-                c1_code = c_info[0]
-                l_slug, p_path = cls.get_available_president_photo_for_country(c1_code)
-                if l_slug and p_path and not is_market_index:
-                    p_name = os.path.basename(p_path)
-                    if not cls.is_asset_on_cooldown(f"photo_{p_name}"):
-                        try:
-                            with open(p_path, "rb") as f:
-                                leader_cand = cls.enhance_image_for_vip(f.read())
-                            if leader_cand and not cls.is_image_visually_duplicate(leader_cand):
-                                cls.record_asset_used(f"photo_{p_name}")
-                                logger.info(f"[StoryImageBuilder] Using Sovereign State Leader Portrait for {c1_code.upper()}: {p_name}")
-                                return leader_cand
-                        except Exception as e:
-                            logger.warning(f"[StoryImageBuilder] Error reading sovereign leader {p_path}: {e}")
-
-        # Step 7: Macro Topic Verified Ultra-HD Photo (Direct Headline Matching Only per Supreme Iron Law #1)
-        # Macro Topics (gold bullion, crude oil, central bank, AI data center, Wall Street, naval)
-        # MUST strictly match the HEADLINE directly (zero guessing on GDP or indirect news).
+        # Step 6.5: Macro Topic Verified Ultra-HD Photo (Direct Headline Matching Only per Supreme Iron Law #1)
+        # Check direct Macro Topics (gold bullion, crude oil, central bank, AI data center, Wall Street, naval)
+        # BEFORE generic Sovereign Leader portrait fallback so explicit oil/fed/crypto/gold headlines never
+        # fall back to an unnamed country leader portrait that VisionQualityGate would reject.
         # Enforces strict 4-hour (14,400s) cooldown per variant!
         for top_key, pat in cls.TOPIC_PATTERNS:
             if re.search(pat, headline_text, re.IGNORECASE):
@@ -665,6 +646,26 @@ class StoryImageBuilder:
                                 return cand_bytes
                         except Exception as e:
                             logger.warning(f"[StoryImageBuilder] Error reading topic photo {topic_path}: {e}")
+
+        # Step 7: Sovereign State Leader Portrait Fallback
+        # When a major country is featured in headline/state action and neither a specific leader nor macro topic matched,
+        # use that nation's leader portrait if available and not on 4-hour cooldown (e.g. Russia -> Putin, North Korea -> Kim Jong Un)
+        if len(headline_leaders) == 0 and len(detected_countries) >= 1:
+            for c_info in detected_countries:
+                c1_code = c_info[0]
+                l_slug, p_path = cls.get_available_president_photo_for_country(c1_code)
+                if l_slug and p_path and not is_market_index:
+                    p_name = os.path.basename(p_path)
+                    if not cls.is_asset_on_cooldown(f"photo_{p_name}"):
+                        try:
+                            with open(p_path, "rb") as f:
+                                leader_cand = cls.enhance_image_for_vip(f.read())
+                            if leader_cand and not cls.is_image_visually_duplicate(leader_cand):
+                                cls.record_asset_used(f"photo_{p_name}")
+                                logger.info(f"[StoryImageBuilder] Using Sovereign State Leader Portrait for {c1_code.upper()}: {p_name}")
+                                return leader_cand
+                        except Exception as e:
+                            logger.warning(f"[StoryImageBuilder] Error reading sovereign leader {p_path}: {e}")
 
         # Step 7.5: Live Real-Time Editorial Photo Search (Wikipedia Commons High-Res Press Wire)
         live_queries = []
