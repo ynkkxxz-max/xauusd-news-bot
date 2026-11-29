@@ -490,7 +490,7 @@ class GeminiAnalyzer:
     def _post(self, payload: dict, max_retries: int = 1) -> dict:
         """POSTs to Gemini with dual-key pool and multi-model fallback on quota/transient errors."""
         self._throttle_wait()
-        candidate_models = [self.model, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest", "gemini-pro-latest"]
+        candidate_models = [self.model, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
         seen = set()
         models_to_try = [m for m in candidate_models if m and not (m in seen or seen.add(m))]
 
