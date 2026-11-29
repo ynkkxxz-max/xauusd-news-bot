@@ -355,6 +355,52 @@ class RenderThrottlingTests(unittest.TestCase):
         req_arg = mock_open.call_args[0][0]
         self.assertIn("?_=", req_arg.full_url)
 
+    def test_notifier_preserves_khmer_orthography_and_asset_cache_bounded(self):
+        from telegram_notifier import enforce_telegram_char_limit
+        from collectors.story_image_builder import StoryImageBuilder
+        from analyzers.gemini_analyzer import GeminiAnalyzer
+
+        raw = "🇮🇷 <b>អ៊ីរ៉ង់ និងតេហេរ៉ង់ ធ្វើអោយអ៊ីនធឺណិត និងអ៊ីស្រាអែលប្រឈមភាពតានតឹង</b>"
+        cleaned = enforce_telegram_char_limit(raw, 574)
+        self.assertIn("អ៊ីរ៉ង់", cleaned)
+        self.assertIn("តេហេរ៉ង់", cleaned)
+        self.assertIn("ធ្វើឱ្យ", cleaned)
+        self.assertIn("អ៊ីនធឺណិត", cleaned)
+        self.assertIn("អ៊ីស្រាអែល", cleaned)
+        self.assertNotIn("អីរ៉ង់", cleaned)
+        self.assertNotIn("តេហេរ៉ង ", cleaned)
+
+        orig_assets = dict(StoryImageBuilder._RECENT_USED_ASSETS)
+        try:
+            StoryImageBuilder._RECENT_USED_ASSETS.clear()
+            with patch("database.set_state"):
+                for idx in range(320):
+                    StoryImageBuilder.record_asset_used(f"asset_{idx}")
+            self.assertLessEqual(len(StoryImageBuilder._RECENT_USED_ASSETS), 300)
+        finally:
+            StoryImageBuilder._RECENT_USED_ASSETS.clear()
+            StoryImageBuilder._RECENT_USED_ASSETS.update(orig_assets)
+
+        az = GeminiAnalyzer(api_key="test-key", model="gemini-3.5-flash-lite")
+        mock_payload = {
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "text": json.dumps({
+                            "headline_km": "អ៊ីរ៉ង់ និងអ៊ីស្រាអែល បង្កើនភាពតានតឹងនៅ Strait of Hormuz",
+                            "key_event": "ភាពតានតឹងភូមិសាស្ត្រនយោបាយបានកើនឡើងនៅតំបន់មជ្ឈិមបូព៌ា។\n\nស្ថានភាពនេះធ្វើឱ្យវិនិយោគិនបង្កើនការប្រុងប្រយ័ត្នខ្ពស់ក្នុងទីផ្សារសកល។",
+                            "impact": "🔶 ហានិភ័យទីផ្សារ៖\nដាក់សម្ពាធលើថ្លៃប្រេងឆៅ និងបង្កើនអតិផរណាសកល"
+                        })
+                    }]
+                }
+            }]
+        }
+        with patch.object(az, "_post", return_value=mock_payload):
+            proofed = az.proofread_khmer_post("draft", "draft body text", "impact")
+        self.assertIsNotNone(proofed)
+        self.assertIn("Strait of Hormuz", proofed["headline_km"])
+        self.assertIn("ធ្វើឱ្យ", proofed["key_event"])
+
 
 if __name__ == "__main__":
     unittest.main()

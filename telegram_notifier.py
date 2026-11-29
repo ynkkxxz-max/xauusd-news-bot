@@ -12,7 +12,7 @@ def enforce_telegram_char_limit(text: str, max_visible: int) -> str:
         return ""
     import re
 
-    # 1. Comprehensive Lexical & Spelling Sanitization
+    # 1. Comprehensive Lexical & Spelling Sanitization (Single source of truth)
     try:
         try:
             from formatters.khmer_formatter import sanitize_khmer_spelling
@@ -22,44 +22,6 @@ def enforce_telegram_char_limit(text: str, max_visible: int) -> str:
     except Exception:
         pass
 
-    text = re.sub(r'ប្រមាន', 'ព្រមាន', text)
-    text = re.sub(r'ការប្រមាន', 'ការព្រមាន', text)
-    text = re.sub(r'បានប្រមាន', 'បានព្រមាន', text)
-    text = re.sub(r'ធ្វើអោយ', 'ធ្វើឱ្យ', text)
-    clean_ii = 'អី'
-    text = re.sub(r'អ[ុូ៊]+[ីិ]', clean_ii, text)
-    text = re.sub(r'អ[ុ៊]*ី|អុី|អ៊ុី|អ៊‍ី', clean_ii, text)
-    text = re.sub(r'(?:\u17a2[\u17bb\u17bc\u17ca]*\u17b8|អ[\u17bb\u17ca]*ី|ឿ+|អ[ុ៊]*ី)\s*រ៉ង់', f'{clean_ii}រ៉ង់', text)
-    text = re.sub(r'តេហេ(?:\u17a2[\u17bb\u17bc\u17ca]*\u17b8|អ[\u17bb\u17ca]*ី|ឿ+|អ[ុ៊]*ី)\s*រ៉ង់', 'តេហេរ៉ង', text)
-    text = re.sub(r'\bរដ្ឋអា\b|នៅរដ្ឋអា(?=[បាក្នុលើពីដល់\s]|$)', 'នៅសហរដ្ឋអាមេរិក', text)
-    text = re.sub(r'អគ្លេស', 'អង់គ្លេស', text)
-    text = re.sub(r'ចក្រភពអគ្លេស', 'ចក្រភពអង់គ្លេស', text)
-    text = re.sub(r'សហរដ្ធ', 'សហរដ្ឋ', text)
-    text = re.sub(r'រដ្ធ', 'រដ្ឋ', text)
-    text = re.sub(r'សេដ្ធកិច្ច', 'សេដ្ឋកិច្ច', text)
-    text = re.sub(r'អត្រាកាប្រាក់', 'អត្រាការប្រាក់', text)
-    text = re.sub(r'ពាណិជ្ចកម្ម', 'ពាណិជ្ជកម្ម', text)
-    text = re.sub(r'អិរភាព', 'អស្ថិរភាព', text)
-    text = re.sub(r'ពីភាពអិរភាព', 'ភាពអស្ថិរភាព', text)
-    text = re.sub(r'ពីភាព(?=\s*[\u1780-\u17D3])', 'ភាព', text)
-    text = re.sub(r'ប្រាក់អឺរ៉ុប', 'ប្រាក់អឺរ៉ូ (EUR)', text)
-    text = re.sub(r'ក្នុងការ៉េដី', 'នៅលើសមរភូមិជាក់ស្តែង', text)
-    text = re.sub(r'ក្នុងការពារ', 'ក្នុងការការពារ', text)
-    text = re.sub(r'កង\s+RSF', 'កងកម្លាំង RSF', text)
-    text = re.sub(r'\bCockroach Party\b', 'គណបក្ស Cockroach Party', text)
-    text = re.sub(r'បែប\s*(?:satire|satirical)', 'បែបកំប្លែងចំអក', text)
-    text = re.sub(r'បញ៉ា', 'បែបកំប្លែងចំអក', text)
-    text = re.sub(r'\b(?:satire|satirical)\b', 'បែបកំប្លែងចំអក', text)
-    text = re.sub(r'ដើរហង្ហែ', 'ដើរហែក្បួន', text)
-    text = re.sub(r'ហង្ហែ', 'ដង្ហែ', text)
-    no_space_stutters = [
-        "តវ៉ា", "បាតុកម្ម", "ហែក្បួន", "ប្រឆាំង", "កើនឡើង", "ធ្លាក់ចុះ",
-        "រដ្ឋាភិបាល", "សេដ្ឋកិច្ច", "អតិផរណា", "ទីផ្សារ", "វិនិយោគិន", "នយោបាយ",
-        "អន្តរជាតិ", "ប្រជាជន", "ប្រជាពលរដ្ឋ", "ព្យាករណ៍", "រំពឹងទុក", "ព្រួយបារម្ភ",
-        "តានតឹង", "ប្រកាស", "សម្រេច", "ព្រមាន", "វាយប្រហារ", "ហង្ហែ"
-    ]
-    for w in no_space_stutters:
-        text = re.sub(rf'({w})[\s\u200B]*\1+', r'\1', text)
     for _ in range(2):
         text = re.sub(r'([\u1780-\u17D3]{3,})[\s\u200B]*\1+', r'\1', text)
     text = re.sub(r'(\b[\u1780-\u17D3]{2,}\b)\s*\1\b', r'\1', text)

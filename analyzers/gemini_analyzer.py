@@ -437,7 +437,7 @@ def _extract_text(data: dict) -> str:
     parts carry the answer, so join them and ignore any thoughtSignature.
     """
     parts = data["candidates"][0]["content"].get("parts", [])
-    return "".join(p.get("text", "") for p in parts if p.get("text"))
+    return "".join(p.get("text", "") for p in parts if p.get("text") and not p.get("thought"))
 
 
 class GeminiAnalyzer:
@@ -556,6 +556,63 @@ class GeminiAnalyzer:
             return normalize_analysis(self._call(breaking_prompt(title, description, macro_context)))
         except Exception as e:
             logger.warning(f"[GeminiAnalyzer] breaking_news failed: {e}")
+            return None
+
+    def proofread_khmer_post(self, headline_km: str, key_event: str, impact: str) -> dict:
+        """
+        Dedicated lexical proofreading gate for breaking news posts:
+        Checks EVERY Khmer word (Chuon Nath orthography, missing characters, vowel placement, spacing)
+        AND EVERY English proper noun / financial acronym spelling, returning corrected fields.
+        """
+        if not self.is_available() or not headline_km or not key_event:
+            return None
+        prompt = (
+            "You are a strict Khmer Royal Academy (Chuon Nath dictionary) & English Financial Copy Editor.\n"
+            "Carefully inspect EVERY single Khmer word, vowel, subscript (ជើងអក្សរ), consonant, spacing, AND EVERY English proper noun / acronym in the draft below.\n"
+            "Fix ANY spelling typo (e.g. missing letters, broken vowels, fused words like 'USD)ទទួល', awkward literal phrasing, English spelling/capitalization errors like 'Houthi', 'OPEC+', 'NVIDIA', 'TSMC', 'Strait of Hormuz').\n"
+            "Preserve exact facts, concise mobile length, 2 short paragraphs separated by '\\n\\n' in key_event, and exact impact badge ('🔶 ហានិភ័យទីផ្សារ៖\\n...' or '🔹 ផលវិជ្ជមាន៖\\n...'). Do NOT add colons or ellipsis to headline_km.\n\n"
+            f"Draft headline_km: {headline_km}\n"
+            f"Draft key_event: {key_event}\n"
+            f"Draft impact: {impact}\n\n"
+            "Return JSON with fields: headline_km, key_event, impact."
+        )
+        schema = {
+            "type": "OBJECT",
+            "properties": {
+                "headline_km": {"type": "string"},
+                "key_event": {"type": "string"},
+                "impact": {"type": "string"},
+            },
+            "required": ["headline_km", "key_event", "impact"],
+        }
+        payload = {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "systemInstruction": {"role": "system", "parts": [{"text": _SYSTEM_RULES}]},
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json",
+                "responseSchema": schema,
+                "maxOutputTokens": 2000,
+            },
+        }
+        try:
+            data = self._post(payload)
+            raw = json.loads(_extract_text(data))
+            if not isinstance(raw, dict):
+                return None
+            try:
+                from formatters.khmer_formatter import sanitize_khmer_spelling
+            except ImportError:
+                from khmer_formatter import sanitize_khmer_spelling
+            hl = sanitize_khmer_spelling(str(raw.get("headline_km") or "").strip())
+            ke = sanitize_khmer_spelling(str(raw.get("key_event") or "").strip())
+            imp = sanitize_khmer_spelling(str(raw.get("impact") or "").strip())
+            hl = re.sub(r'[\s.,;:៖–—_…]+$', '', hl).strip()
+            if len(re.findall(r'[\u1780-\u17FF]', hl)) < 6 or len(re.findall(r'[\u1780-\u17FF]', ke)) < 20:
+                return None
+            return {"headline_km": hl, "key_event": ke, "impact": imp}
+        except Exception as e:
+            logger.debug(f"[GeminiAnalyzer] proofread_khmer_post skipped: {e}")
             return None
 
     def analyze_actual_vs_forecast(self, event_name: str, actual: str, forecast: str, previous: str) -> dict:

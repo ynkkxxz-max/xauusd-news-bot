@@ -257,6 +257,9 @@ class AnalyzerChain:
         return self._first_result("analyze_breaking_news", title, description, *args, **kwargs) \
             or MacroAnalyzer.analyze_breaking_news(title, description)
 
+    def proofread_khmer_post(self, headline_km: str, key_event: str, impact: str) -> dict:
+        return self._first_result("proofread_khmer_post", headline_km, key_event, impact)
+
     def analyze_actual_vs_forecast(self, event_name: str, actual: str, forecast: str, previous: str) -> dict:
         return self._first_result("analyze_actual_vs_forecast", event_name, actual, forecast, previous) \
             or MacroAnalyzer.analyze_actual_vs_forecast(event_name, actual, forecast, previous)

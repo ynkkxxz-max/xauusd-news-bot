@@ -166,10 +166,14 @@ class StoryImageBuilder:
 
     @classmethod
     def record_asset_used(cls, asset_key: str):
-        """Records an asset as used both in memory and persistently in SQLite database."""
+        """Records an asset as used both in memory (bounded to 300) and persistently in SQLite database."""
         import time
         now = time.time()
         cls._RECENT_USED_ASSETS[asset_key] = now
+        if len(cls._RECENT_USED_ASSETS) > 300:
+            oldest = sorted(cls._RECENT_USED_ASSETS, key=cls._RECENT_USED_ASSETS.get)[: len(cls._RECENT_USED_ASSETS) - 200]
+            for k in oldest:
+                cls._RECENT_USED_ASSETS.pop(k, None)
         try:
             import database
             database.set_state(f"img_used_ts_{asset_key}", str(now))
@@ -180,13 +184,15 @@ class StoryImageBuilder:
 
     @classmethod
     def _get_file_dhash(cls, file_path: str) -> str:
-        """Returns cached perceptual dHash for static gallery file with zero disk re-reads."""
+        """Returns cached perceptual dHash for static gallery file with bounded RAM cache."""
         if file_path in cls._FILE_DHASH_CACHE:
             return cls._FILE_DHASH_CACHE[file_path]
         try:
             import database
             with open(file_path, "rb") as f:
                 dh = database.calculate_image_dhash(f.read())
+            if len(cls._FILE_DHASH_CACHE) >= 300:
+                cls._FILE_DHASH_CACHE.clear()
             cls._FILE_DHASH_CACHE[file_path] = dh
             return dh
         except Exception:

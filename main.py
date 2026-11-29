@@ -447,11 +447,14 @@ class XAUUSDNewsAssistantBot:
 
     def _sync_channel_images_to_database(self, max_pages: int = 1):
         """
-        Scrapes visible Telegram channel photo posts and seeds database with perceptual dHashes.
-        Runs on startup and periodically to ensure Render deploys or bot restarts never lose track
-        of past channel photos, enforcing 100% Zero Image Repetition across 30 days!
+        Scrapes visible Telegram channel posts on startup and seeds database with:
+        1. Real post timestamps + MD5/perceptual dHashes (fixes future-epoch bug across restarts).
+        2. Recent Khmer headlines & article links (prevents repeating recent news after Render deploys).
+        Bounded strictly by a 12s runtime cap and <= 500 memory entries for 512MB Render stability.
         """
         try:
+            import hashlib
+            import html as html_module
             import requests
             base_url = "https://t.me/s/GoldMarketKH8888"
             current_url = base_url
@@ -466,8 +469,8 @@ class XAUUSDNewsAssistantBot:
                     resp = requests.get(current_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=6)
                     if resp.status_code != 200:
                         break
-                    html = resp.text
-                    parts = html.split('<div class="tgme_widget_message_wrap')
+                    html_doc = resp.text
+                    parts = html_doc.split('<div class="tgme_widget_message_wrap')
                     earliest_pid = None
 
                     for part in parts[1:]:
@@ -484,24 +487,57 @@ class XAUUSDNewsAssistantBot:
                             continue
                         seen_pids.add(pid)
 
-                        # Find background photo
+                        # Parse authentic post timestamp (prevents future-epoch calculation on post IDs > 2500)
+                        post_ts = now - 1800.0
+                        m_time = re.search(r'<time datetime="([^"]+)"', part)
+                        if m_time:
+                            try:
+                                post_ts = datetime.fromisoformat(m_time.group(1).replace("Z", "+00:00")).timestamp()
+                            except Exception:
+                                pass
+
+                        # Seed recent channel Khmer headlines & source URLs across Render ephemeral-disk restarts
+                        m_text = re.search(r'<div class="tgme_widget_message_(?:text|caption)[^"]*"[^>]*>(.*?)</div>', part, re.DOTALL)
+                        if m_text:
+                            raw_block = m_text.group(1)
+                            m_bold = re.search(r'<b>(.*?)</b>', raw_block, re.DOTALL)
+                            if m_bold:
+                                kh_hl = html_module.unescape(re.sub(r'<[^>]+>', '', m_bold.group(1))).strip()
+                                if kh_hl and "ហាងឆេងមាស" not in kh_hl:
+                                    self._broadcasted_titles_cache.add(kh_hl.lower())
+                                    links_found = re.findall(r'href="(https?://[^"]+)"', raw_block)
+                                    art_link = next((lk for lk in links_found if "t.me/" not in lk), "")
+                                    try:
+                                        database.record_news_sent(
+                                            f"ch_sync_{pid}", kh_hl, "ChannelSync",
+                                            is_broadcasted=1, headline_km=kh_hl, link=art_link
+                                        )
+                                    except Exception:
+                                        pass
+
+                        # Seed background photo MD5 + dHash with real post timestamp
                         m_photos = re.findall(r"background-image:url\(['\"]?([^'\"]+)['\"]?\)", part)
                         real_photos = [p for p in m_photos if 'emoji' not in p]
                         if real_photos:
                             photo_url = real_photos[0]
                             if not hasattr(self, "_channel_photo_dhashes"):
                                 self._channel_photo_dhashes = {}
+                            if len(self._channel_photo_dhashes) > 500:
+                                for old_k in list(self._channel_photo_dhashes.keys())[:250]:
+                                    self._channel_photo_dhashes.pop(old_k, None)
                             if photo_url not in self._channel_photo_dhashes:
                                 try:
                                     img_resp = requests.get(photo_url, timeout=4)
                                     if img_resp.status_code == 200:
-                                        dh = database.calculate_image_dhash(img_resp.content)
+                                        img_bytes = img_resp.content
+                                        dh = database.calculate_image_dhash(img_bytes)
                                         if dh:
                                             self._channel_photo_dhashes[photo_url] = dh
-                                            database.record_image_dhash(dh, epoch=now - (2500 - pid) * 120)
-                                            # Also record earliest post ID mapping for duplicate tracking
+                                            database.record_image_dhash(dh, epoch=post_ts)
                                             if not database.get_state(f"channel_photo_post_{dh}"):
                                                 database.set_state(f"channel_photo_post_{dh}", str(pid))
+                                            img_md5 = hashlib.md5(img_bytes[:4000]).hexdigest()
+                                            database.set_state(f"channel_img_ts_{img_md5}", str(post_ts))
                                             synced_count += 1
                                 except Exception:
                                     pass
@@ -513,7 +549,7 @@ class XAUUSDNewsAssistantBot:
                     break
 
             if synced_count > 0:
-                logger.info(f"[LiveChannelImageSync] Successfully synchronized {synced_count} channel photos into 30-day anti-repetition shield.")
+                logger.info(f"[LiveChannelImageSync] Successfully synchronized {synced_count} channel photos & recent headlines into anti-repetition shield.")
         except Exception as e:
             logger.debug(f"[LiveChannelImageSync error] {e}")
 
@@ -2864,6 +2900,25 @@ class XAUUSDNewsAssistantBot:
             if effective_pre_gap < min_post_gap:
                 logger.info(f"[CHANNEL COLLISION PREVENTED] Pre-flight gap is {effective_pre_gap:.1f}s (< {min_post_gap}s required). Deferring to next cycle.")
                 break
+
+            # Final AI Lexical & English Copy-Edit Gate right before formatting/dispatch
+            try:
+                if hasattr(self.analyzer, "proofread_khmer_post") and isinstance(analysis, dict):
+                    proofed = self.analyzer.proofread_khmer_post(
+                        headline_km=analysis.get("headline_km", ""),
+                        key_event=analysis.get("key_event") or analysis.get("what_happened", ""),
+                        impact=analysis.get("impact", ""),
+                    )
+                    if isinstance(proofed, dict):
+                        if proofed.get("headline_km"):
+                            analysis["headline_km"] = proofed["headline_km"]
+                            hl_km = proofed["headline_km"]
+                        if proofed.get("key_event"):
+                            analysis["key_event"] = proofed["key_event"]
+                        if proofed.get("impact"):
+                            analysis["impact"] = proofed["impact"]
+            except Exception as pe:
+                logger.debug(f"[AI Proofread Gate skipped] {pe}")
 
             # Lock in-memory and database atomically BEFORE dispatching
             database.clear_news_from_data(it["id"], title, it.get("source", ""), headline_km=hl_km, link=it.get("link", ""))
