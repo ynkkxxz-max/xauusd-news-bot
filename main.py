@@ -2519,8 +2519,8 @@ class XAUUSDNewsAssistantBot:
                 continue
 
             # STRICT FRESHNESS SHIELD (Zero Old News Guarantee — ព័ត៌មានថ្មីៗ):
-            # Strictly reject stale items older than 45 minutes (2700s) or items with unknown/unverified age.
-            MAX_NEWS_AGE = 2700.0  # Strictly 45 minutes maximum for fresh breaking news
+            # Reject stale items older than 90 minutes (5400s) or items with unknown/unverified age.
+            MAX_NEWS_AGE = 5400.0  # 90 minutes maximum for fresh breaking news across quiet sessions
             item_ts = self._news_ts(item)
             if item_ts == 0.0 or (now - item_ts) > MAX_NEWS_AGE:
                 logger.info(f"[STALE NEWS SHIELD] Dropping old/unverified news '{title}' (Age: {(now - item_ts)/60:.1f}m if item_ts > 0 else 'Unknown').")
@@ -2713,9 +2713,10 @@ class XAUUSDNewsAssistantBot:
             macro_ctx = ""
             try:
                 if hasattr(self, "gold_collector") and self.gold_collector:
-                    spot = self.gold_collector.get_spot_gold_price()
-                    if spot and spot.get("price"):
-                        macro_ctx = f"Spot Gold XAU/USD: ${float(spot['price']):,.2f}"
+                    spot = self.gold_collector.fetch_price()
+                    spot_px = float((spot or {}).get("price_oz") or (spot or {}).get("price") or 0)
+                    if spot_px > 0:
+                        macro_ctx = f"Spot Gold XAU/USD: ${spot_px:,.2f}"
             except Exception:
                 pass
 
@@ -2756,16 +2757,19 @@ class XAUUSDNewsAssistantBot:
             headline_latin_words = [w.lower() for w in re.findall(r'\b[a-zA-Z]{3,}\b', hl_km)]
             APPROVED_PROPER_ACRONYMS = {
                 'ai', 'fed', 'fomc', 'cpi', 'pce', 'gdp', 'nfp', 'pmi', 'sec', 'etf', 'etfs', 'ecb', 'boe', 'boj', 'pboc',
-                'opec', 'xau', 'usd', 'xauusd', 'dxy', 'btc', 'eth', 'sol', 'usdt', 'usdc', 'imf', 'nato',
+                'opec', 'brics', 'swift', 'xau', 'usd', 'xauusd', 'dxy', 'btc', 'eth', 'sol', 'usdt', 'usdc', 'imf', 'nato',
                 'tsmc', 'asml', 'amd', 'arm', 'byd', 'spacex', 'nasa', 'ceo', 'ipo', 'cds', 'us10y', 'wti', 'brent',
-                'eur', 'gbp', 'jpy', 'cny', 'rsf', 'ap', 'reuters', 'bloomberg', 'scmp', 'cnbc', 'ft'
+                'nasdaq', 'dow', 'eur', 'gbp', 'jpy', 'cny', 'rsf', 'ap', 'reuters', 'bloomberg', 'scmp', 'cnbc', 'ft', 'lng', 'icbm'
             }
             APPROVED_ENTITIES = {
-                'trump', 'putin', 'biden', 'musk', 'powell', 'warsh', 'zelenskyy', 'netanyahu',
-                'nvidia', 'apple', 'tesla', 'google', 'microsoft', 'meta', 'amazon', 'intel',
-                'openai', 'deepseek', 'anthropic', 'huawei', 'tencent', 'alibaba', 'samsung',
-                'melania', 'bessent', 'nordic', 'cook', 'huang', 'altman', 'nadella', 'starship',
-                'roadster', 'optimus', 'blackwell', 'strait', 'hormuz', 'gold', 'bonds'
+                'trump', 'putin', 'biden', 'musk', 'powell', 'warsh', 'zelensky', 'zelenskyy', 'netanyahu', 'khamenei',
+                'nvidia', 'apple', 'tesla', 'google', 'microsoft', 'meta', 'amazon', 'intel', 'oracle', 'boeing',
+                'openai', 'deepseek', 'anthropic', 'huawei', 'tencent', 'alibaba', 'samsung', 'blackrock', 'jpmorgan', 'goldman',
+                'melania', 'bessent', 'lagarde', 'ueda', 'modi', 'meloni', 'nordic', 'cook', 'huang', 'altman', 'nadella',
+                'starship', 'starlink', 'roadster', 'optimus', 'blackwell', 'cybercab', 'grok', 'xai',
+                'houthi', 'houthis', 'hamas', 'hezbollah', 'saudi', 'aramco', 'iran', 'israel', 'gaza', 'yemen',
+                'ukraine', 'russia', 'taiwan', 'qatar', 'riyadh', 'tehran', 'beijing', 'kyiv', 'moscow', 'beirut',
+                'strait', 'hormuz', 'red', 'sea', 'gold', 'bonds'
             }
             APPROVED_ALL_LATIN = APPROVED_PROPER_ACRONYMS | APPROVED_ENTITIES
             untranslated_words = [

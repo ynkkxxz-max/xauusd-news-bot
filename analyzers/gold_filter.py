@@ -249,7 +249,10 @@ class GoldNewsFilter:
         if _matches_any_keyword(full_text, geo_core):
             return True
 
-        if re.search(r'\b(israel|iran|russia|ukraine|china|taiwan|us|u\.s\.|syria|lebanon|yemen|houthi|gaza|north korea|dprk)\b', full_text) and re.search(r'\b(strike|attack|bomb|clash|warns|threat|escalat|deploy|intercept|drone|retaliat|crisis|conflict|summit|sanctions|blockade|missile|nuclear)\b', full_text):
+        if (
+            re.search(r'\b(israel|israeli|iran|iranian|russia|russian|ukraine|ukrainian|china|chinese|taiwan|taiwanese|us|u\.s\.|syria|lebanon|yemen|yemeni|houthi|houthis|gaza|north korea|dprk|saudi)\b', full_text)
+            and re.search(r'\b(strike|strikes|struck|attack|attacks|attacked|bomb|bombs|bombed|clash|clashes|warn|warns|warned|threat|threats|threaten|threatens|escalat\w*|deploy\w*|intercept\w*|drone\w*|retaliat\w*|crisis|conflict|war|summit|sanction\w*|blockade\w*|missile\w*|nuclear|troops)\b', full_text)
+        ):
             return True
 
         # 5. Gold & Precious Metals, Energy & Oil Shocks (Tier 1)
@@ -257,8 +260,8 @@ class GoldNewsFilter:
             "gold", "xau", "bullion", "yellow metal", "gold price", "spot gold", "gold rally",
             "gold surges", "gold plunges", "gold hits", "all-time high", "record high",
             "central bank buying gold", "gold reserves", "opec", "opec+", "crude oil",
-            "oil supply", "oil price", "oil prices", "brent", "wti", "energy crisis",
-            "crude inventories", "lng export", "pipeline attack"
+            "oil supply", "oil price", "oil prices", "energy prices", "energy supply", "brent", "wti", "energy crisis",
+            "crude inventories", "lng export", "pipeline attack", "oil tanker", "oil tankers", "red sea", "strait of hormuz"
         ]
         if _matches_any_keyword(full_text, energy_and_gold_core):
             return True

@@ -175,6 +175,8 @@ class RenderThrottlingTests(unittest.TestCase):
             "Federal Reserve cuts interest rate by 25 bps as inflation cools",
             "US CPI inflation accelerates to 3.4% YoY, beating forecast",
             "Israel and Iran trade missile strikes near Strait of Hormuz",
+            "Saudi-led coalition strikes Houthi targets as the Iran-backed group vows to hit key ports",
+            "Harsh winter in Europe could drive energy prices 'even higher', agency boss warns",
             "OPEC+ extends crude oil production cuts into next quarter",
             "Spot gold surges above $3,700 to new record high on safe-haven demand",
         ]
