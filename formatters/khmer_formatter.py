@@ -2100,7 +2100,7 @@ class KhmerFormatter:
             f"🚫 <b>ហេតុផលដាច់ខាតដែលមិនគួរ {opposite_action}:</b>\n"
             f"{formatted_why_not}\n\n"
             f"💡 <i>អនុសាសន៍: {confirm}</i>\n"
-            f"🛡️ <i>គ្រប់គ្រងហានិភ័យដោយបើក <b>📱 Mini App</b> ឬវាយ <code>/lot</code> មុនចូល Order!</i>"
+            f"🛡️ <i>គ្រប់គ្រងហានិភ័យដោយបើក <b>🌐 Website XAU/USD</b> ឬវាយ <code>/lot</code> មុនចូល Order!</i>"
         )
         return part1 + part2
 

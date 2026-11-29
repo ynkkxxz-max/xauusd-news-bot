@@ -1829,9 +1829,10 @@ class XAUUSDNewsAssistantBot:
                         spot_price_str = ""
                         try:
                             if hasattr(self, "gold_collector") and self.gold_collector:
-                                spot = self.gold_collector.get_spot_gold_price()
-                                if spot and spot.get("price"):
-                                    spot_price_str = f"${float(spot['price']):,.2f}"
+                                spot = self.gold_collector.fetch_price()
+                                spot_px = float(spot.get("price_oz") or spot.get("price") or 0)
+                                if spot_px > 0:
+                                    spot_price_str = f"${spot_px:,.2f}"
                         except Exception:
                             pass
 
