@@ -387,22 +387,25 @@ class XAUUSDNewsAssistantBot:
             logger.warning(f"[Cloud Health Server] Warning on port {port}: {e}")
 
     def _fetch_channel_html(self, max_cache_age: float = 180.0) -> str:
-        """Caches public Telegram channel feed HTML for at least 120s with gzip compression to strictly protect Render 5GB bandwidth."""
+        """Caches public Telegram channel feed HTML when max_cache_age > 0, or bypasses cache when max_cache_age <= 0."""
         now = time.time()
-        effective_max_age = max(120.0, max_cache_age)
-        if hasattr(self, "_cached_channel_html") and self._cached_channel_html:
+        bypass_cache = max_cache_age <= 0.0
+        effective_max_age = 0.0 if bypass_cache else max(120.0, max_cache_age)
+        if not bypass_cache and hasattr(self, "_cached_channel_html") and self._cached_channel_html:
             if now - getattr(self, "_cached_channel_html_ts", 0) < effective_max_age:
                 return self._cached_channel_html
         try:
             import urllib.request
             import gzip
-            req = urllib.request.Request(
-                "https://t.me/s/GoldMarketKH8888",
-                headers={
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                    "Accept-Encoding": "gzip, deflate"
-                }
-            )
+            url = f"https://t.me/s/GoldMarketKH8888?_={int(now)}" if bypass_cache else "https://t.me/s/GoldMarketKH8888"
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                "Accept-Encoding": "gzip, deflate",
+            }
+            if bypass_cache:
+                headers["Cache-Control"] = "no-cache"
+                headers["Pragma"] = "no-cache"
+            req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=4.0) as resp:
                 raw_bytes = resp.read()
                 if resp.info().get('Content-Encoding') == 'gzip' or raw_bytes[:2] == b'\x1f\x8b':
@@ -550,7 +553,6 @@ class XAUUSDNewsAssistantBot:
                     has_photo
                     and not is_news_caption
                     and (not txt.strip() or 'ហាងឆេងមាស' in txt)
-                    and ('padding-top:100%' in part or 'style="width:800px' in part)
                 )
                 if not is_gold_card:
                     continue
@@ -2034,7 +2036,7 @@ class XAUUSDNewsAssistantBot:
 
                 m_time = re.search(r'<time datetime="([^"]+)"', part)
                 iso_time = m_time.group(1) if m_time else ""
-                is_gold_card = has_photo and (not clean_text or "ហាងឆេងមាស" in clean_text) and ('padding-top:100%' in part or 'style="width:800px' in part)
+                is_gold_card = has_photo and ('ប្រភព' not in clean_text and 'http' not in clean_text) and (not clean_text or "ហាងឆេងមាស" in clean_text)
 
                 posts.append({
                     "id": pid,

@@ -326,6 +326,27 @@ class RenderThrottlingTests(unittest.TestCase):
                 timeout=10,
             )
 
+    def test_fetch_channel_html_bypasses_cache_when_max_age_zero(self):
+        bot = XAUUSDNewsAssistantBot.__new__(XAUUSDNewsAssistantBot)
+        bot._cached_channel_html = "stale_cached_html"
+        bot._cached_channel_html_ts = time.time()
+
+        # Normal background calls (max_cache_age > 0) keep using the 120s+ cache
+        self.assertEqual(bot._fetch_channel_html(max_cache_age=180.0), "stale_cached_html")
+
+        # Anti-duplicate gold card calls (max_cache_age=0.0) MUST bypass the stale cache
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = b"fresh_live_html"
+        mock_resp.info.return_value = {}
+        mock_cm = MagicMock()
+        mock_cm.__enter__.return_value = mock_resp
+        mock_cm.__exit__.return_value = False
+        with patch("urllib.request.urlopen", return_value=mock_cm) as mock_open:
+            fresh = bot._fetch_channel_html(max_cache_age=0.0)
+        self.assertEqual(fresh, "fresh_live_html")
+        req_arg = mock_open.call_args[0][0]
+        self.assertIn("?_=", req_arg.full_url)
+
 
 if __name__ == "__main__":
     unittest.main()
