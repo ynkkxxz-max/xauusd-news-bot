@@ -211,9 +211,14 @@ class RenderThrottlingTests(unittest.TestCase):
             bot.notifier.send_photo.assert_not_called()
 
     def test_khmer_spelling_fixes_applied(self):
-        cleaned = sanitize_khmer_spelling("សមយុទ្ធយោធាអកាស បើកិច្ចប្រតិបត្តិការ")
-        self.assertIn("យោធាអាកាស", cleaned)
-        self.assertIn("បើកកិច្ច", cleaned)
+        from khmer_formatter import sanitize_khmer_spelling as root_sanitize
+
+        for fn in (sanitize_khmer_spelling, root_sanitize):
+            cleaned = fn("សមយុទ្ធយោធាអកាស បើកិច្ចប្រតិបត្តិការ")
+            self.assertIn("យោធាអាកាស", cleaned)
+            self.assertIn("បើកកិច្ច", cleaned)
+            iran_clean = fn("អ៊ីរ៉ង់ តេហេរ៉ង់ អ៊ីនធឺណិត អ៊ីស្រាអែល ធ្វើអោយ")
+            self.assertEqual(iran_clean, "អ៊ីរ៉ង់ តេហេរ៉ង់ អ៊ីនធឺណិត អ៊ីស្រាអែល ធ្វើឱ្យ")
 
     def test_semantic_dedup_cache_is_bounded(self):
         SemanticEventDeduplicator._DEDUP_CACHE.clear()

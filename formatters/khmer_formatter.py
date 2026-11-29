@@ -89,14 +89,14 @@ def sanitize_khmer_spelling(text: str) -> str:
     res = re.sub(foreign_regex, "", res)
 
     # 4.1 Normalize broken stacked vowels and eliminate awkward subscript glyph under អ
-    # Strictly use pure clean 'អី' (\u17a2\u17b8) with ZERO treisap (\u17ca) or sub-base u (\u17bb) to guarantee 100% clean Chuon Nath typography
-    clean_ii = 'អី'
+    # Strictly normalize broken variants (អុី, អ៉ី, អ៊ុី) to clean Chuon Nath 'អ៊ី' (\u17a2\u17c9\u17b8)
+    clean_ii = 'អ៊ី'
     res = re.sub(r'\u17a2[\u17bb\u17bc\u17ca]+[\u17b8\u17b7]', clean_ii, res)
-    res = re.sub(r'អ[\u17bb\u17ca]*ី|អុី|អ៊ុី|អ៊‍ី', clean_ii, res)
+    res = re.sub(r'អ[\u17bb\u17ca\u17c9]+ី|អុី|អ៊ុី|អ៊‍ី', clean_ii, res)
     res = re.sub(r'\u17a2[\u17bb\u17bc\u17ca]+\u17b9', 'អឺ', res)
     res = re.sub(r'អ[\u17bb\u17ca]*ឺ|អុឺ|អ៊ុឺ', 'អឺ', res)
-    res = re.sub(r'(?:\u17a2[\u17bb\u17bc\u17ca]*\u17b8|អ[\u17bb\u17ca]*ី|ឿ+)\s*រ៉ង់', f'{clean_ii}រ៉ង់', res)
-    res = re.sub(r'តេហេ(?:\u17a2[\u17bb\u17bc\u17ca]*\u17b8|អ[\u17bb\u17ca]*ី|ឿ+)\s*រ៉ង់', 'តេហេរ៉ង', res)
+    res = re.sub(r'(?:\u17a2[\u17bb\u17bc\u17ca\u17c9]*\u17b8|អ[\u17bb\u17ca\u17c9]*ី|ឿ+)\s*រ៉ង់', f'{clean_ii}រ៉ង់', res)
+    res = re.sub(r'តេហេ(?:\u17a2[\u17bb\u17bc\u17ca\u17c9]*\u17b8|អ[\u17bb\u17ca\u17c9]*ី|ឿ+)\s*រ៉ង់?', 'តេហេរ៉ង់', res)
     res = re.sub(r'\bរដ្ឋអា\b|នៅរដ្ឋអា(?=[បាក្នុលើពីដល់\s]|$)', 'នៅសហរដ្ឋអាមេរិក', res)
 
     corrections = [
@@ -235,8 +235,8 @@ def sanitize_khmer_spelling(text: str) -> str:
         (r"លោក\s+Donald Trump", "Donald Trump"),
         (r"តម្លៃប្រេងឆៅនិងឧស្ម័នធម្មជាតិ", "តម្លៃប្រេងឆៅ និងឧស្ម័នធម្មជាតិ"),
         (r"សាអូឌីហាំឌី|សាអ៊ូឌី\s*អារ៉ាប់|សាអូឌី\s*អារ៉ាប៊ី|ប្រទេស\s*សាអូឌី", "អារ៉ាប៊ីសាអ៊ូឌីត"),
-        (r"(?:(?:Tehran|តេអ៊ែរ៉ង់|តេហេរ៉ង់|តេអេរ៉ង់)\s*[\(\)]*\s*)+", "តេហេរ៉ង់"),
-        (r"(?:(?:Yemen|យេមែន|យេម៉ែន)\s*[\(\)]*\s*)+", "យេមែន"),
+        (r"(?:(?:Tehran|តេអ៊ែរ៉ង់|តេហេរ៉ង់|តេអេរ៉ង់)(?:\s*[\(\)]+)?)+", "តេហេរ៉ង់"),
+        (r"(?:(?:Yemen|យេមែន|យេម៉ែន)(?:\s*[\(\)]+)?)+", "យេមែន"),
         (r"ទទវូច", "ទទូច"),
         (r"យេម៉ែន", "យេមែន"),
         (r"ជៀសវាង", "ចៀសវាង"),

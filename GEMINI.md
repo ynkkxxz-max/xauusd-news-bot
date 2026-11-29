@@ -466,7 +466,15 @@ This repository is governed by the 5 Golden Principles established by the system
 
 ### 24. ☁️ ហេដ្ឋារចនាសម្ព័ន្ធ Cloud ២៤/៧ & UptimeRobot (24/7 Production Hosting & Zero-PC Dependency Standard — បញ្ជាផ្ទាល់)
 - **សេវាកម្ម Cloud Render.com & UptimeRobot (Production Verified — កត់ត្រាជាគោលការណ៍ផ្លូវការ)**:
-  - Bot ដំណើរការលើ Cloud Host: **Render.com** ភ្ជាប់ជាមួយ Web Service URL ផ្លូវការ: `https://xauusd-news-bot-1-a6gh.onrender.com`។
-  - **UptimeRobot Heartbeat ៥ នាទី (Verified 100% Up)**: ប្រព័ន្ធ UptimeRobot កំពុងតាមដាន និង Ping រៀងរាល់ ៥ នាទីម្តង (`HTTP Up 23h+, 100%`) ការពារកុំឱ្យ Render Web Service ចូល Sleeping Mode ឬផ្អាកដំណើរការជាដាច់ខាត។
-  - **ឯករាជ្យភាពពីកុំព្យូទ័រ (Zero Local PC Dependency)**: នៅពេលអ្នកប្រើប្រាស់បិទកុំព្យូទ័រផ្ទាល់ខ្លួន (Shut down PC), បិទ Wi-Fi ឬដកភ្លើង ក៏ Bot នៅតែបន្តដំណើរការ ៤ ចំណុចស្នូលចូល Telegram Channel `@GoldMarketKH8888` បានយ៉ាងទៀងទាត់ និងរលូន ១០០% ដោយគ្មានការរំខានឡើយ។
+  - Bot ដំណើរការលើ Cloud Host: **Render.com** (`Free Tier`, Single Instance តែ ១ គត់) ភ្ជាប់ជាមួយ Web Service URL ផ្លូវការ: `https://xauusd-news-bot-2.onrender.com`។
+  - **UptimeRobot Heartbeat ៥ នាទី (Verified 100% Up)**: ប្រព័ន្ធ UptimeRobot កំពុងតាមដាន និង Ping រៀងរាល់ ៥ នាទីម្តង ការពារកុំឱ្យ Render Web Service ចូល Sleeping Mode ឬផ្អាកដំណើរការជាដាច់ខាត។
+  - **Website សាធារណៈដាច់ដោយឡែកពី Bot**: `index.html` ដំណើរការជា Public Standalone Website លើ GitHub Pages (`https://ynkkxxz-max.github.io/xauusd-news-bot/`) ដោយផ្តាច់ Mini App ចេញពី Bot ទាំងស្រុង។
+  - **ឯករាជ្យភាពពីកុំព្យូទ័រ (Zero Local PC Dependency)**: នៅពេលអ្នកប្រើប្រាស់បិទកុំព្យូទ័រផ្ទាល់ខ្លួន ក៏ Bot នៅតែបន្តដំណើរការចូល Telegram Channel `@GoldMarketKH8888` បានយ៉ាងទៀងទាត់ និងរលូន ១០០%។
   - **ស្វ័យប្រវត្តិកម្ម GitHub Auto-Deploy**: រាល់ពេលកូដថ្មីត្រូវបាន Push ទៅកាន់ `ynkkxxz-max/xauusd-news-bot @ main`, Render នឹងទាញយកកូដថ្មី និង Restart Service ដោយស្វ័យប្រវត្តិតាម GitHub Webhook។
+
+### 25. 📜 ច្បាប់មាសកំពូលទាំង ៥ របស់ម្ចាស់ប្រព័ន្ធ (5 Owner Golden Commandments — បញ្ជាផ្ទាល់អចិន្ត្រៃយ៍)
+1. **🚫 ហាមផ្ញើសារជាន់គ្នាក្នុង Channel ដាច់ខាត**: ទាំងកាត **ហាងឆេងមាស** (២ ដង/ថ្ងៃ `07:00 ព្រឹក` និង `07:00 យប់` បង្ហាញតែ `DD/MM/YYYY`) និង **Breaking News** ហាមដាច់ខាតមិនឱ្យផ្ញើជាន់គ្នា ឬផ្ទួនប្រធានបទដដែលៗឡើយ (ទុក Render Web Service តែ ១ គត់ + Bypass-Cache Live Channel Check + Tie-Breaker)។
+2. **✍️ អក្ខរាវិរុទ្ធត្រូវ ១០០% ទាំងខ្មែរ និងអង់គ្លេស**: រាល់ពាក្យខ្មែរ (អក្ខរាវិរុទ្ធ ជួន ណាត ឧ. `អ៊ីរ៉ង់`, `តេហេរ៉ង់`, `អ៊ីនធឺណិត`, `ធ្វើឱ្យ`) និងឈ្មោះ/បច្ចេកសព្ទអង់គ្លេសត្រូវតែត្រឹមត្រូវ ១០០% គ្មានអក្សរខូច ឬសរសេរខុស។
+3. **🌍 យកតែព័ត៌មានធំល្បីៗទាន់ហេតុការណ៍លើពិភពលោកប៉ុណ្ណោះ**: ផ្តោតលើបច្ចេកវិទ្យា/AI, ប្រាក់ឌីជីថល/Crypto ធំៗ, ប្រទេសមហាអំណាច/ភូមិសាស្ត្រនយោបាយ, ធនាគារកណ្តាល/ម៉ាក្រូសេដ្ឋកិច្ច និងថាមពល — ទម្លាក់ចោលព័ត៌មានតូចតាច កីឡា និងរឿងគ្មានឥទ្ធិពល។
+4. **♾️ Render Free ២៤/៧ គ្មានការជាប់គាំង**: កំណត់ Memory/Cache ឱ្យតឹង (512 MB RAM, `MALLOC_ARENA_MAX=2`, bounded sets/caches, timeouts គ្រប់ Network call) + UptimeRobot `/healthz` Ping ដើម្បីប្រើ Free បានជារៀងរហូត។
+5. **✨ ពង្រឹងគុណភាព Channel ជាប្រចាំ**: រក្សាទម្រង់ VIP ស្រឡះភ្នែក (`<= 574` តួអក្សរមានរូប / `<= 750` តួអក្សរអត់រូប), គ្មានរូបដដែលៗ (4h Cooldown), និងគ្មាន Signal/Poll/Countdown/Voice Spam។
