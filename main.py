@@ -901,9 +901,9 @@ class XAUUSDNewsAssistantBot:
         except Exception as e:
             logger.warning(f"Could not persist active_official_signal_json: {e}")
 
-        # Construct Ultra-Synchronized Mini App URL passing exact prices
-        mini_app_url = (
-            f"https://ynkkxxz-max.github.io/xauusd-news-bot/?v=151&tab=smc"
+        # Construct Public Website URL passing synchronized setup levels
+        website_url = (
+            f"https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=smc"
             f"&sig_id={signal_id}&action={direction}&eLow={e_low:.2f}&eHigh={e_high:.2f}"
             f"&sl={sl_val:.2f}&tp1={tp1_val:.2f}&tp2={tp2_val:.2f}&tp3={tp3_val:.2f}&win=99"
         )
@@ -919,11 +919,11 @@ class XAUUSDNewsAssistantBot:
         signal_buttons = {
             "inline_keyboard": [
                 [
-                    {"text": "📱 បើក Telegram Mini App (Live)", "url": mini_app_url}
+                    {"text": "🌐 បើក Website XAU/USD (Live)", "url": website_url}
                 ],
                 [
                     {"text": "📊 TradingView Chart", "url": "https://www.tradingview.com/chart/?symbol=OANDA:XAUUSD"},
-                    {"text": "🧮 គិត Lot Size តាមដើមទុន", "url": f"https://ynkkxxz-max.github.io/xauusd-news-bot/?v=151&tab=lot&entry={e_low:.2f}&sl={sl_val:.2f}"}
+                    {"text": "🧮 គិត Lot Size តាមដើមទុន", "url": f"https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=lot&entry={e_low:.2f}&sl={sl_val:.2f}"}
                 ]
             ]
         }
@@ -1051,7 +1051,7 @@ class XAUUSDNewsAssistantBot:
                         {"text": "🔥 $1,000 (Risk 2%)", "callback_data": "lot_calc:1000:2:10"}
                     ],
                     [
-                        {"text": "📱 បើក Mini App គិត Lot (Sliders)", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?tab=lot"}
+                        {"text": "🌐 បើក Website គិត Lot (Sliders)", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=lot"}
                     ]
                 ]
             }
@@ -1061,7 +1061,7 @@ class XAUUSDNewsAssistantBot:
                 "keyboard": [
                     [
                         {"text": "Price"},
-                        {"text": "SMC", "web_app": {"url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=smc"}}
+                        {"text": "SMC"}
                     ]
                 ],
                 "resize_keyboard": True,
@@ -1115,30 +1115,29 @@ class XAUUSDNewsAssistantBot:
                         unlock_text = (
                             "🎉 <b>អបអរសាទរ! ការផ្ទៀងផ្ទាត់បានជោគជ័យ</b>\n\n"
                             "✅ គណនីរបស់អ្នកត្រូវបានផ្ទៀងផ្ទាត់ថាបានចូលរួម <b>GOLD FX Official Channel</b> រួចរាល់ហើយ!\n\n"
-                            "📱 ឥឡូវនេះលោកអ្នកអាចបើកប្រើប្រាស់ <b>Telegram Mini App (SMC AI Terminal)</b> និង Signal Live បានពេញលេញ!"
+                            "🌐 ឥឡូវនេះលោកអ្នកអាចបើកប្រើប្រាស់ <b>Website XAU/USD (SMC AI Terminal)</b> និងមុខងារ Live បានពេញលេញ!"
                         )
                         unlocked_markup = {
                             "inline_keyboard": [
                                 [
-                                    {"text": "📱 បើក Mini App ដើម្បីទទួលបាន Signal Live", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=smc"}
+                                    {"text": "🌐 បើក Website XAU/USD (Live)", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=smc"}
                                 ],
                                 [
-                                    {"text": "📊 មើល TradingView Live Chart", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=chart"},
-                                    {"text": "🧮 គិត Lot Size", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=lot"}
+                                    {"text": "📊 មើល TradingView Live Chart", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=chart"},
+                                    {"text": "🧮 គិត Lot Size", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=lot"}
                                 ]
                             ]
                         }
                         self.notifier.send_message(unlock_text, chat_id=cb_chat_id, reply_markup=unlocked_markup)
-                        self.notifier.send_message("👇 <b>ចុចប៊ូតុង [ SMC ] ខាងក្រោមដើម្បីបើក Mini App គ្រប់ពេល៖</b>", chat_id=cb_chat_id, reply_markup=bottom_keyboard)
+                        self.notifier.send_message("👇 <b>ចុចប៊ូតុង [ SMC ] ឬ [ Price ] ខាងក្រោមដើម្បីមើលព័ត៌មានរហ័ស៖</b>", chat_id=cb_chat_id, reply_markup=bottom_keyboard)
                     else:
                         self.notifier.answer_callback_query(cb_id, text="⚠️ លោកអ្នកមិនទាន់បាន Join Channel នៅឡើយទេ! សូមចុចប៊ូតុង [📢 ចូលរួម Telegram Channel] ជាមុនសិន។", show_alert=True)
                     continue
 
-            # 2. Handle Text Messages or WebApp Data
+            # 2. Handle Text Messages
             msg_obj = u.get("message", {})
             chat_id = msg_obj.get("chat", {}).get("id")
-            web_app_data = msg_obj.get("web_app_data", {}).get("data", "")
-            text = (web_app_data or msg_obj.get("text") or "").strip()
+            text = (msg_obj.get("text") or "").strip()
 
             if not text or not chat_id:
                 continue
@@ -1158,10 +1157,10 @@ class XAUUSDNewsAssistantBot:
                 if not is_member:
                     force_join_text = (
                         "🔒 <b>សូមចូលរួម (Join) Telegram Channel ជាមុនសិន!</b>\n\n"
-                        "ដើម្បីទប់ស្កាត់ការលួចចម្លង Signal និងអាចបើកប្រើប្រាស់ <b>Telegram Mini App</b> បាន "
+                        "ដើម្បីការពារសុវត្ថិភាព និងអាចប្រើប្រាស់ <b>Bot Signal & Website Link</b> បាន "
                         "លោកអ្នកត្រូវតែជាសមាជិកនៃ Channel ផ្លូវការរបស់យើងខ្ញុំជាមុនសិន។\n\n"
                         "📢 <b>Channel ផ្លូវការ:</b> @GoldMarketKH8888 (GOLD FX)\n\n"
-                        "<i>បន្ទាប់ពីចុច Join រួចរាល់ សូមចុចប៊ូតុង «✅ ខ្ញុំបាន Join រួចហើយ» ខាងក្រោមដើម្បីដោះសោរបើក Mini App!</i>"
+                        "<i>បន្ទាប់ពីចុច Join រួចរាល់ សូមចុចប៊ូតុង «✅ ខ្ញុំបាន Join រួចហើយ» ខាងក្រោមដើម្បីដោះសោរប្រើប្រាស់ Bot!</i>"
                     )
                     force_join_markup = {
                         "inline_keyboard": [
@@ -1261,11 +1260,11 @@ class XAUUSDNewsAssistantBot:
                 smc_inline_buttons = {
                     "inline_keyboard": [
                         [
-                            {"text": "📱 បើក Mini App ដើម្បីទទួលបាន Signal Live", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=smc"}
+                            {"text": "🌐 បើក Website XAU/USD (Live)", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=smc"}
                         ],
                         [
-                            {"text": "📊 មើល TradingView Live Chart", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=chart"},
-                            {"text": "🧮 គិត Lot Size", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=lot"}
+                            {"text": "📊 មើល TradingView Live Chart", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=chart"},
+                            {"text": "🧮 គិត Lot Size", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=lot"}
                         ]
                     ]
                 }
@@ -1514,10 +1513,10 @@ class XAUUSDNewsAssistantBot:
                     smc_inline_buttons = {
                         "inline_keyboard": [
                             [
-                                {"text": "📱 បើក Mini App ដើម្បីទទួលបាន Signal Live", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=150&tab=smc"}
+                                {"text": "🌐 បើក Website XAU/USD (Live)", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=smc"}
                             ],
                             [
-                                {"text": "🧮 គិត Lot Size តាមដើមទុន", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?tab=lot"}
+                                {"text": "🧮 គិត Lot Size តាមដើមទុន", "url": "https://ynkkxxz-max.github.io/xauusd-news-bot/?v=200&tab=lot"}
                             ]
                         ]
                     }
@@ -3036,6 +3035,10 @@ class XAUUSDNewsAssistantBot:
           based on elapsed timestamps without sleeping for 1 hour or blocking commands!
         """
         logger.info("Bot started in ULTRA-FAST REAL-TIME RESPONSIVE MODE.")
+        try:
+            self.notifier.reset_chat_menu_button()
+        except Exception:
+            pass
         
         # Start Proactive Sub-Second RAM Cache Pre-warmer in dedicated daemon thread
         import threading

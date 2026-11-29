@@ -299,6 +299,33 @@ class RenderThrottlingTests(unittest.TestCase):
             database._MEMORY_DHASH_CACHE.clear()
             database._MEMORY_DHASH_CACHE.extend(orig_dhashes)
 
+    def test_website_detached_from_miniapp_and_menu_reset_supported(self):
+        with open("index.html", "r", encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertNotIn("telegram-web-app.js", html)
+        self.assertNotIn("CH_B64_KEY", html)
+        self.assertNotIn("checkChannelSecurityGate", html)
+        self.assertNotIn("xauusd-news-bot-1-a6gh.onrender.com", html)
+        self.assertIn('<div id="mainAppContent" style="display: block;">', html)
+        self.assertIn("https://t.me/GoldMarketKH8888", html)
+
+        with open("main.py", "r", encoding="utf-8") as fh:
+            main_src = fh.read()
+        self.assertNotIn('"web_app"', main_src)
+        self.assertNotIn("Mini App", main_src)
+
+        from telegram_notifier import TelegramNotifier
+
+        notifier = TelegramNotifier(bot_token="123:abc", chat_id="-100123")
+        with patch("telegram_notifier.requests.post") as mock_post:
+            mock_post.return_value.json.return_value = {"ok": True}
+            self.assertTrue(notifier.reset_chat_menu_button())
+            mock_post.assert_called_once_with(
+                "https://api.telegram.org/bot123:abc/setChatMenuButton",
+                json={"menu_button": {"type": "default"}},
+                timeout=10,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

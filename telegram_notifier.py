@@ -1345,5 +1345,21 @@ class TelegramNotifier:
             logger.error(f"[TelegramNotifier] Exception deleting message {message_id}: {e}")
             return False
 
+    def reset_chat_menu_button(self) -> bool:
+        """Reset Telegram Bot menu button to default (detaches legacy Mini App button)."""
+        if not self.bot_token:
+            return False
+        url = f"{self.base_url}/setChatMenuButton"
+        try:
+            resp = requests.post(url, json={"menu_button": {"type": "default"}}, timeout=10)
+            data = resp.json()
+            if data.get("ok"):
+                logger.info("[TelegramNotifier] Reset Bot ChatMenuButton to default (Mini App detached).")
+                return True
+            logger.warning(f"[TelegramNotifier] setChatMenuButton failed: {data}")
+        except Exception as e:
+            logger.debug(f"[TelegramNotifier] Exception resetting ChatMenuButton: {e}")
+        return False
+
 
 

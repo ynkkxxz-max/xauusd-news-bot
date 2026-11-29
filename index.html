@@ -14,11 +14,9 @@
 
   <meta http-equiv="Expires" content="0">
 
-  <title>XAU/USD Smart Institutional Terminal</title>
+  <title>GOLD FX — XAU/USD AI Live Terminal</title>
 
-  <!-- Telegram WebApp SDK -->
-
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <meta name="description" content="GOLD FX XAU/USD Live Spot Price, SMC Technical Terminal, TradingView Chart & Risk Lot Calculator.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
 
@@ -110,6 +108,48 @@
 
       background-attachment: fixed;
 
+    }
+
+    #mainAppContent {
+      max-width: 820px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    .web-channel-footer {
+      margin: 18px 0 8px 0;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: rgba(18, 24, 38, 0.72);
+      border: 1px solid rgba(255, 215, 0, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .web-channel-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 215, 0, 0.12);
+      border: 1px solid rgba(255, 215, 0, 0.35);
+      color: #FFD700;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.82rem;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .web-channel-link:hover {
+      background: rgba(255, 215, 0, 0.22);
+      transform: translateY(-1px);
     }
 
 
@@ -6487,67 +6527,9 @@
 
 
 
-  <!-- 🔒 Official Channel Membership Security Gate Overlay -->
+  <!-- 🌐 Main Public Website Terminal Content -->
 
-  <div id="channelGateModal" class="channel-gate-overlay" style="display: none;">
-
-    <div class="channel-gate-card">
-
-      <div class="gate-lock-glow">
-
-        <span class="gate-lock-icon">🔒</span>
-
-      </div>
-
-      <div class="gate-title">ACCESS RESTRICTED</div>
-
-      <div class="gate-badge">CHANNEL VERIFICATION REQUIRED</div>
-
-      <p class="gate-desc">
-
-        ដើម្បីសុវត្ថិភាព លោកអ្នកត្រូវតែ <b>Join Telegram Channel</b> ផ្លូវការរបស់យើងខ្ញុំ (@GoldMarketKH8888) ទើបអាចបើកមើល Signal & Mini App នេះបាន!
-
-      </p>
-
-      
-
-      <div class="gate-channel-box" onclick="openOfficialChannel()" style="cursor: pointer;">
-
-        <div class="gate-ch-info">
-
-          <div class="gate-ch-name">GOLD FX — Official Channel</div>
-
-        </div>
-
-      </div>
-
-
-
-      <div class="gate-actions">
-
-        <button onclick="openOfficialChannel()" class="gate-btn gate-btn-primary">
-
-          Join Telegram Channel
-
-        </button>
-
-        <button onclick="recheckMembership()" class="gate-btn gate-btn-secondary" id="btnVerifyMembership">
-
-          🔄 ខ្ញុំបាន Join រួចហើយ
-
-        </button>
-
-      </div>
-
-    </div>
-
-  </div>
-
-
-
-  <!-- 🌐 Main Terminal Application Content (Unlocked strictly after verification) -->
-
-  <div id="mainAppContent" style="display: none;">
+  <div id="mainAppContent" style="display: block;">
 
 
 
@@ -8343,6 +8325,13 @@
 
     </div>
 
+    <footer class="web-channel-footer">
+      <span>GOLD FX — XAU/USD Live Market Terminal</span>
+      <a class="web-channel-link" href="https://t.me/GoldMarketKH8888" target="_blank" rel="noopener noreferrer">
+        📢 Telegram Channel @GoldMarketKH8888
+      </a>
+    </footer>
+
   </div>
 
   </div><!-- /#mainAppContent -->
@@ -8351,271 +8340,13 @@
 
   <script>
 
-    // Initialize Telegram WebApp
-
-    const tg = window.Telegram ? window.Telegram.WebApp : null;
-
-    if (tg) {
-
-      tg.ready();
-
-      tg.expand();
-
-      tg.enableClosingConfirmation();
-
-    }
-
-
-
-    // 🔒 Official Channel & Telegram Security Gatekeeper
-
-    const CH_B64_KEY = 'ODgyMDI4NDgyOTpBQUdwYU54T1RfcW01NWNOUkN4VkpCTEFuQlpGUXQ5dm1DMA==';
-
-    const TARGET_CHANNEL_ID = '-1003958086636';
-
-
+    // Standalone Website Mode (Detached from Telegram Bot / Mini App)
+    const tg = null;
 
     function openOfficialChannel() {
-
-      playCyberSound('click');
-
-      if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openTelegramLink) {
-
-        window.Telegram.WebApp.openTelegramLink('https://t.me/GoldMarketKH8888');
-
-      } else {
-
-        window.open('https://t.me/GoldMarketKH8888', '_blank');
-
-      }
-
+      if (typeof playCyberSound === 'function') playCyberSound('click');
+      window.open('https://t.me/GoldMarketKH8888', '_blank', 'noopener,noreferrer');
     }
-
-
-
-    function showSecurityGate() {
-
-      const gateModal = document.getElementById('channelGateModal');
-
-      const mainApp = document.getElementById('mainAppContent');
-
-      if (gateModal) gateModal.style.display = 'flex';
-
-      if (mainApp) mainApp.style.display = 'none';
-
-      document.body.style.overflow = 'hidden';
-
-    }
-
-
-
-    function hideSecurityGate() {
-
-      const gateModal = document.getElementById('channelGateModal');
-
-      const mainApp = document.getElementById('mainAppContent');
-
-      if (gateModal) gateModal.style.display = 'none';
-
-      if (mainApp) mainApp.style.display = 'block';
-
-      document.body.style.overflow = '';
-
-      window.dispatchEvent(new Event('resize'));
-
-    }
-
-
-
-    async function checkChannelSecurityGate() {
-
-      const isTg = !!(window.Telegram && window.Telegram.WebApp);
-
-      const user = isTg && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user;
-
-
-
-      // 1. If running outside of Telegram WebApp (e.g. Chrome, Safari, Edge):
-
-      if (!isTg || !window.Telegram.WebApp.initData) {
-
-        showSecurityGate();
-
-        return;
-
-      }
-
-
-
-      // 2. If inside Telegram WebApp, check membership of user
-
-      if (user && user.id) {
-
-        try {
-
-          const bTok = atob(CH_B64_KEY);
-
-          const apiUrl = `https://api.telegram.org/bot${bTok}/getChatMember?chat_id=${TARGET_CHANNEL_ID}&user_id=${user.id}`;
-
-          
-
-          const resp = await fetch(apiUrl);
-
-          const data = await resp.json();
-
-          
-
-          if (data && data.ok) {
-
-            const status = data.result && data.result.status;
-
-            const isMember = ['creator', 'administrator', 'member', 'restricted'].includes(status);
-
-            
-
-            if (!isMember) {
-
-              // 🚨 User has NOT joined the channel! Trigger Alert & Show Gate Modal!
-
-              showSecurityGate();
-
-              if (window.Telegram.WebApp.showAlert) {
-
-                window.Telegram.WebApp.showAlert('⚠️ លោកអ្នកមិនទាន់បាន Join Channel នៅឡើយទេ!\n\nសូមចុច Join Channel @GoldMarketKH8888 ជាមុនសិន ទើបអាចបើកមើល Signal & Mini App បាន!');
-
-              }
-
-              if (window.Telegram.WebApp.HapticFeedback) {
-
-                window.Telegram.WebApp.HapticFeedback.notificationOccurred('error');
-
-              }
-
-              return;
-
-            }
-
-          }
-
-        } catch (e) {
-
-          console.warn('[SecurityGate] Check error:', e);
-
-        }
-
-      }
-
-
-
-      // User is verified member
-
-      hideSecurityGate();
-
-    }
-
-
-
-    async function recheckMembership() {
-
-      playCyberSound('click');
-
-      const btn = document.getElementById('btnVerifyMembership');
-
-      if (btn) btn.innerText = '⏳ កំពុងផ្ទៀងផ្ទាត់...';
-
-
-
-      const isTg = !!(window.Telegram && window.Telegram.WebApp);
-
-      const user = isTg && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user;
-
-
-
-      if (user && user.id) {
-
-        try {
-
-          const bTok = atob(CH_B64_KEY);
-
-          const apiUrl = `https://api.telegram.org/bot${bTok}/getChatMember?chat_id=${TARGET_CHANNEL_ID}&user_id=${user.id}`;
-
-          
-
-          const resp = await fetch(apiUrl);
-
-          const data = await resp.json();
-
-          
-
-          if (data && data.ok) {
-
-            const status = data.result && data.result.status;
-
-            const isMember = ['creator', 'administrator', 'member', 'restricted'].includes(status);
-
-            
-
-            if (isMember) {
-
-              hideSecurityGate();
-
-              if (window.Telegram.WebApp.showAlert) {
-
-                window.Telegram.WebApp.showAlert('🎉 ផ្ទៀងផ្ទាត់ជោគជ័យ! សូមស្វាគមន៍មកកាន់ XAUUSD AI SMC Terminal!');
-
-              }
-
-              if (window.Telegram.WebApp.HapticFeedback) {
-
-                window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-
-              }
-
-              if (btn) btn.innerText = '🔄 ខ្ញុំបាន Join រួចហើយ';
-
-              return;
-
-            }
-
-          }
-
-        } catch (e) {
-
-          console.warn(e);
-
-        }
-
-      }
-
-
-
-      // Still not a member:
-
-      showSecurityGate();
-
-      if (btn) btn.innerText = '🔄 ខ្ញុំបាន Join រួចហើយ';
-
-      if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.showAlert) {
-
-        window.Telegram.WebApp.showAlert('⚠️ លោកអ្នកមិនទាន់បាន Join Channel នៅឡើយទេ! សូមចុចប៊ូតុង [Join Telegram Channel] ខាងលើជាមុនសិន។');
-
-      } else {
-
-        alert('⚠️ លោកអ្នកមិនទាន់បាន Join Channel នៅឡើយទេ! សូមចុច Join ជាមុនសិន។');
-
-      }
-
-      if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback) {
-
-        window.Telegram.WebApp.HapticFeedback.notificationOccurred('error');
-
-      }
-
-    }
-
-
-
-    checkChannelSecurityGate();
 
 
 
@@ -13807,7 +13538,7 @@
 
       const high = btn.dataset.entryHigh || '';
 
-      showCyberToast(`🎯 Signal ${action} ត្រូវបានបញ្ជាក់ត្រឹមត្រូវ (Zone: $${low} - $${high})! សារ Vote ត្រូវបានផ្ញើចូល Channel រួចរាល់!`);
+      showCyberToast(`🎯 Setup ${action} ត្រូវបានបញ្ជាក់ត្រឹមត្រូវ (Zone: $${low} - $${high})!`);
 
 
 
@@ -14203,11 +13934,7 @@
 
       if (typeof playSoundEffect === 'function') playSoundEffect('tick');
 
-      if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback) {
-
-        window.Telegram.WebApp.HapticFeedback.selectionChanged();
-
-      }
+      // Selection updated for standalone website mode
 
 
 
@@ -14718,25 +14445,16 @@
 
 
     function sendLotPlanToBot() {
-
-      if (tg && tg.HapticFeedback) {
-
-        tg.HapticFeedback.notificationOccurred('success');
-
+      const lotText = typeof resLot !== 'undefined' && resLot ? resLot.innerText : '';
+      const summary = `ផែនការ Lot XAU/USD៖ ដើមទុន $${balance}, Risk ${riskPct}%, SL $${slDistance} -> Lot: ${lotText}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(summary).catch(() => {});
       }
-
-      const planText = `/lot ${balance} ${riskPct} ${slDistance}`;
-
-      if (tg && tg.sendData) {
-
-        tg.sendData(planText);
-
+      if (typeof showCyberToast === 'function') {
+        showCyberToast(`📋 ${summary}`);
       } else {
-
-        alert(`ផែនការ Lot៖ ដើមទុន $${balance}, Risk ${riskPct}%, SL $${slDistance}\nLot: ${resLot.innerText}`);
-
+        alert(summary);
       }
-
     }
 
 
@@ -15213,8 +14931,8 @@
 
     initCandlestickMotionBackground();
 
-    // 🌐 ULTRA-SYNCHRONIZATION WITH DISPATCHED TELEGRAM SIGNAL (100% IDENTICAL NUMBERS)
-    // Priority 1: Check URL search parameters (passed when user clicks "បើក Telegram Mini App" from private signal)
+    // 🌐 OPTIONAL URL PARAMETER SYNC (100% STANDALONE CLIENT MODE)
+    // Priority 1: Check URL search parameters if opened via website link
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const urlAction = urlParams.get('action');
@@ -15248,41 +14966,6 @@
     } catch(err) {
       console.warn('[URL Signal Sync] error:', err);
     }
-
-    // Priority 2: Fetch latest official signal from Cloud Backend API (https://xauusd-news-bot-1-a6gh.onrender.com/api/signal)
-    (async function fetchCloudActiveSignal() {
-      try {
-        const res = await fetch('https://xauusd-news-bot-1-a6gh.onrender.com/api/signal', { cache: 'no-store' });
-        if (res.ok) {
-          const cloudSig = await res.json();
-          if (cloudSig && cloudSig.action && cloudSig.entryLow && cloudSig.sl && cloudSig.active) {
-            const ageMs = Date.now() - (cloudSig.timestamp || Date.now());
-            // Only sync if dispatched within last 90 minutes
-            if (ageMs < 90 * 60 * 1000) {
-              const cloudObj = {
-                id: cloudSig.id || ('SMC_' + Date.now()),
-                action: cloudSig.action.toUpperCase(),
-                entryLow: Number(cloudSig.entryLow),
-                entryHigh: Number(cloudSig.entryHigh || cloudSig.entryLow),
-                sl: Number(cloudSig.sl),
-                tp1: Number(cloudSig.tp1),
-                tp2: Number(cloudSig.tp2),
-                tp3: Number(cloudSig.tp3 || 0),
-                winRate: Number(cloudSig.winRate) || 99,
-                timestamp: cloudSig.timestamp || Date.now(),
-                status: 'ACTIVE'
-              };
-              localStorage.setItem('ai_official_signal', JSON.stringify(cloudObj));
-              localStorage.setItem('ai_locked_active_signal', JSON.stringify(cloudObj));
-              localStorage.setItem('ai_confirmed_display_signal', JSON.stringify(cloudObj));
-              renderInstitutionalSignalBoxes(cloudObj);
-            }
-          }
-        }
-      } catch(e) {
-        // Quiet fail if network offline, local storage already has valid state
-      }
-    })();
 
     renderInstitutionalSignalBoxes();
 
