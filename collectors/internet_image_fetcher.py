@@ -6,6 +6,8 @@ import json
 import time
 import hashlib
 import logging
+import urllib.parse
+import urllib.request
 from urllib.parse import quote, urljoin, urlparse
 import requests
 from PIL import Image, ImageEnhance, ImageOps
@@ -112,6 +114,36 @@ class InternetImageFetcher:
             u = u.replace("-1x-1.jpg", "-1200x800.jpg")
         return u
 
+    MAX_IMAGE_BYTES = 5 * 1024 * 1024  # Strict 5MB download cap to protect Render 512MB RAM
+    MAX_HTML_BYTES = 1536 * 1024     # Strict 1.5MB HTML cap to avoid giant pages
+
+    @classmethod
+    def _download_capped(cls, url: str, timeout: float = 5.0, max_bytes: int = None, expect_html: bool = False) -> bytes:
+        """Streams HTTP GET with strict byte cap so huge files never spike Render 512MB RAM."""
+        limit = max_bytes or cls.MAX_IMAGE_BYTES
+        try:
+            with requests.get(url, headers=cls.HEADERS, timeout=timeout, stream=True) as resp:
+                if resp.status_code != 200:
+                    return b""
+                ctype = (resp.headers.get("Content-Type") or "").lower()
+                if expect_html and ctype and "html" not in ctype and "xml" not in ctype and "text" not in ctype:
+                    return b""
+                clen = resp.headers.get("Content-Length")
+                if clen and clen.isdigit() and int(clen) > limit:
+                    return b""
+                buf = io.BytesIO()
+                total = 0
+                for chunk in resp.iter_content(chunk_size=32768):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > limit:
+                        return b""
+                    buf.write(chunk)
+                return buf.getvalue()
+        except Exception:
+            return b""
+
     @classmethod
     def is_valid_image_url(cls, url: str) -> bool:
         """Strictly validates whether URL points to an authentic editorial photo."""
@@ -154,20 +186,12 @@ class InternetImageFetcher:
                     logger.info(f"[InternetImageFetcher] Intercepted visually duplicate image within 4h cooldown (dHash={dhash}). Auto-dropping.")
                     return None
 
-                # Multimodal AI Vision Quality Gate Check (if available)
-                if headline:
-                    try:
-                        from analyzers.vision_verifier import VisionQualityGate
-                        v_res = VisionQualityGate.verify_image(img_bytes, headline=headline, summary=summary)
-                        if not v_res.get("is_valid", True):
-                            logger.warning(f"[InternetImageFetcher] VisionQualityGate rejected: {v_res.get('reason')}")
-                            return None
-                    except Exception as ve:
-                        logger.debug(f"[InternetImageFetcher] VisionQualityGate error: {ve}")
-
-                # VIP Mobile Visual Enhancement: subtle contrast boost and sharpening
+                # Resize/enhance FIRST (capped <= 1200px) so VisionQualityGate hashes the exact final bytes (0 duplicate AI calls)
+                final_bytes = img_bytes
                 try:
                     rgb_im = im.convert("RGB")
+                    if w > 1200 or h > 1200:
+                        rgb_im.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
                     enh_contrast = ImageEnhance.Contrast(rgb_im)
                     enhanced = enh_contrast.enhance(1.05)
                     enh_sharp = ImageEnhance.Sharpness(enhanced)
@@ -177,11 +201,22 @@ class InternetImageFetcher:
                     enhanced.save(out_io, format="JPEG", quality=92, optimize=True)
                     out_bytes = out_io.getvalue()
                     if out_bytes:
-                        return out_bytes
+                        final_bytes = out_bytes
                 except Exception:
                     pass
 
-                return img_bytes
+                # Multimodal AI Vision Quality Gate Check (if available)
+                if headline:
+                    try:
+                        from analyzers.vision_verifier import VisionQualityGate
+                        v_res = VisionQualityGate.verify_image(final_bytes, headline=headline, summary=summary)
+                        if not v_res.get("is_valid", True):
+                            logger.warning(f"[InternetImageFetcher] VisionQualityGate rejected: {v_res.get('reason')}")
+                            return None
+                    except Exception as ve:
+                        logger.debug(f"[InternetImageFetcher] VisionQualityGate error: {ve}")
+
+                return final_bytes
         except Exception as e:
             logger.debug(f"[InternetImageFetcher] Image decode error: {e}")
             return None
@@ -198,12 +233,12 @@ class InternetImageFetcher:
             return None
 
         try:
-            resp = requests.get(resolved_url, headers=cls.HEADERS, timeout=6.0)
-            if resp.status_code != 200:
-                logger.debug(f"[InternetImageFetcher] Webpage fetch status {resp.status_code} for {resolved_url[:60]}")
+            raw_html = cls._download_capped(resolved_url, timeout=6.0, max_bytes=cls.MAX_HTML_BYTES, expect_html=True)
+            if not raw_html:
+                logger.debug(f"[InternetImageFetcher] Webpage fetch empty/oversized for {resolved_url[:60]}")
                 return None
 
-            html_text = resp.text
+            html_text = raw_html.decode("utf-8", errors="ignore")
             candidate_urls = []
 
             # 1. OpenGraph & Twitter tags
@@ -254,18 +289,18 @@ class InternetImageFetcher:
                 if cls.is_valid_image_url(f_url):
                     candidate_urls.append(cls.upgrade_cdn_image_url(f_url))
 
-            # Try candidate images in order
+            # Try up to 5 candidate images in order (protects Render CPU & latency)
             seen_u = set()
-            for cand in candidate_urls:
+            for cand in candidate_urls[:5]:
                 full_u = urljoin(resolved_url, cand)
                 if full_u in seen_u:
                     continue
                 seen_u.add(full_u)
 
                 try:
-                    img_resp = requests.get(full_u, headers=cls.HEADERS, timeout=5.0)
-                    if img_resp.status_code == 200:
-                        verified = cls.verify_and_enhance_image(img_resp.content, headline=headline)
+                    raw_img = cls._download_capped(full_u, timeout=5.0, max_bytes=cls.MAX_IMAGE_BYTES)
+                    if raw_img:
+                        verified = cls.verify_and_enhance_image(raw_img, headline=headline)
                         if verified:
                             logger.info(f"[InternetImageFetcher] Successfully extracted verified publisher image from {full_u[:80]}")
                             return verified
@@ -316,9 +351,9 @@ class InternetImageFetcher:
                     if any(bad in thumb_low for bad in [".svg", "seal", "emblem", "logo", "flag_of", "map", "diagram", "chart"]):
                         continue
                     try:
-                        img_resp = requests.get(thumb, headers=cls.HEADERS, timeout=4.5)
-                        if img_resp.status_code == 200:
-                            verified = cls.verify_and_enhance_image(img_resp.content, headline=headline, summary=summary)
+                        raw_img = cls._download_capped(thumb, timeout=4.5, max_bytes=cls.MAX_IMAGE_BYTES)
+                        if raw_img:
+                            verified = cls.verify_and_enhance_image(raw_img, headline=headline, summary=summary)
                             if verified:
                                 logger.info(f"[InternetImageFetcher] Found verified live editorial press photo from Wikipedia API for '{sq}': {thumb[:80]}")
                                 return verified
@@ -348,9 +383,9 @@ class InternetImageFetcher:
         if raw_img_url and cls.is_valid_image_url(raw_img_url):
             upgraded_url = cls.upgrade_cdn_image_url(raw_img_url)
             try:
-                r = requests.get(upgraded_url, headers=cls.HEADERS, timeout=5.0)
-                if r.status_code == 200:
-                    verified = cls.verify_and_enhance_image(r.content, headline=headline, summary=summary)
+                raw_img = cls._download_capped(upgraded_url, timeout=5.0, max_bytes=cls.MAX_IMAGE_BYTES)
+                if raw_img:
+                    verified = cls.verify_and_enhance_image(raw_img, headline=headline, summary=summary)
                     if verified:
                         logger.info(f"[InternetImageFetcher] Tier 1: Using high-res RSS feed photo.")
                         return verified

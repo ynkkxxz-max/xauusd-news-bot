@@ -401,6 +401,19 @@ class RenderThrottlingTests(unittest.TestCase):
         self.assertIn("Strait of Hormuz", proofed["headline_km"])
         self.assertIn("ធ្វើឱ្យ", proofed["key_event"])
 
+    def test_internet_image_fetcher_caps_oversized_downloads(self):
+        from collectors.internet_image_fetcher import InternetImageFetcher
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.headers = {"Content-Type": "image/jpeg", "Content-Length": str(6 * 1024 * 1024)}
+        mock_cm = MagicMock()
+        mock_cm.__enter__.return_value = mock_resp
+        mock_cm.__exit__.return_value = False
+        with patch("collectors.internet_image_fetcher.requests.get", return_value=mock_cm):
+            data = InternetImageFetcher._download_capped("https://example.com/huge.jpg", max_bytes=5 * 1024 * 1024)
+        self.assertEqual(data, b"")
+
 
 if __name__ == "__main__":
     unittest.main()

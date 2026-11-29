@@ -721,7 +721,11 @@ class StoryImageBuilder:
                 if c_code in country_queries:
                     live_queries.extend(country_queries[c_code])
 
-        for q in live_queries:
+        # Cap live Wikipedia queries to 4 queries / 12s max to protect Render latency
+        live_start = time.time() if "time" in globals() else __import__("time").time()
+        for q in live_queries[:4]:
+            if (__import__("time").time() - live_start) > 12.0:
+                break
             live_img = cls.fetch_live_editorial_photo(q, headline_text=headline_text)
             if live_img:
                 try:
@@ -800,7 +804,9 @@ class StoryImageBuilder:
                     img_req = urllib.request.Request(thumb, headers={"User-Agent": "VIPNewsAssistant/2.0"})
                     try:
                         with urllib.request.urlopen(img_req, timeout=3.5) as img_resp:
-                            raw_bytes = img_resp.read()
+                            raw_bytes = img_resp.read(5 * 1024 * 1024 + 1)
+                            if len(raw_bytes) > 5 * 1024 * 1024:
+                                continue
                             if len(raw_bytes) >= 15000:
                                 import database
                                 dh = database.calculate_image_dhash(raw_bytes)
