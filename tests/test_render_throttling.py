@@ -227,8 +227,9 @@ class RenderThrottlingTests(unittest.TestCase):
         builder = DailyGoldPriceCardBuilder()
         html = builder._build_card_html("$4,405", "$440", "$3,653", "28/11/2026", hide_dynamic=False)
         self.assertNotIn("07:00", html)
+        self.assertNotIn("ថ្ងៃ", html)
         self.assertIn("28/11/2026", html)
-        png = builder._render_with_pillow("$4,405", "$440", "$3,653", "ថ្ងៃ 28/11/2026")
+        png = builder._render_with_pillow("$4,405", "$440", "$3,653", "28/11/2026")
         self.assertIsNotNone(png)
         self.assertGreater(len(png), 100000)
 

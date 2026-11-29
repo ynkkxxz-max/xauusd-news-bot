@@ -3,7 +3,7 @@
 Daily Gold Price Graphic Card Builder (Ultra HD HTML5/Canvas & Pillow Template).
 Renders high-resolution 1080x1080 graphic card featuring:
 - 3D Metallic Gold Title: "ហាងឆេងមាស"
-- Clean Date Badge: "ថ្ងៃ DD/MM/YYYY" (no fixed 07:00 time stamp)
+- Clean Date Badge: "DD/MM/YYYY" (centered, no "ថ្ងៃ" prefix or fixed 07:00 time stamp)
 - 3 Crisp White Pill Cards:
   1. 1 តម្លឹង   $X,XXX
   2. 1 ជី       $XXX
@@ -111,10 +111,10 @@ class DailyGoldPriceCardBuilder:
             chi_str = f"${round(chi_price):,}"
             oz_str = f"${round(oz_price):,}"
 
-            # 2. Extract date (Strictly date only: ថ្ងៃ DD/MM/YYYY, zero fixed 07:00 time)
+            # 2. Extract date (Strictly clean centered DD/MM/YYYY, zero "ថ្ងៃ" prefix or fixed time)
             now_kh = datetime.now(CAMBODIA_TZ)
             date_str = price_data.get("date_str") or now_kh.strftime("%d/%m/%Y")
-            footer_str = f"ថ្ងៃ {date_str}"
+            footer_str = date_str
 
             # 3. Build HTML (Fixed pixel coordinates so Chrome & Pillow template match 1:1)
             html_content = self._build_card_html(
@@ -274,30 +274,19 @@ class DailyGoldPriceCardBuilder:
     .date-badge {{
       position: absolute;
       top: 214px;
-      left: 225px;
-      width: 460px;
+      left: 265px;
+      width: 380px;
       height: 56px;
       border-radius: 999px;
       background: linear-gradient(90deg, rgba(251, 191, 36, 0.14) 0%, rgba(251, 191, 36, 0.24) 50%, rgba(251, 191, 36, 0.14) 100%);
       border: 1.5px solid rgba(251, 191, 36, 0.58);
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.22);
     }}
-    .date-prefix {{
-      position: absolute;
-      left: 108px;
-      top: 0;
-      height: 54px;
-      line-height: 52px;
-      color: #fde68a;
-      font-family: 'LocalKantumruy', sans-serif;
-      font-size: 31px;
-      font-weight: 800;
-    }}
     .date-value {{
       position: absolute;
-      left: 164px;
+      left: 0;
       top: 0;
-      width: 192px;
+      width: 100%;
       height: 54px;
       line-height: 54px;
       text-align: center;
@@ -305,7 +294,7 @@ class DailyGoldPriceCardBuilder:
       font-family: 'LocalOutfit', sans-serif;
       font-size: 32px;
       font-weight: 800;
-      letter-spacing: 1px;
+      letter-spacing: 1.5px;
       visibility: {dyn_vis};
     }}
     .header-divider {{
@@ -376,7 +365,6 @@ class DailyGoldPriceCardBuilder:
     <div class="tag-pill">XAU/USD • SPOT GOLD</div>
     <div class="header-title">ហាងឆេងមាស</div>
     <div class="date-badge">
-      <span class="date-prefix">ថ្ងៃ</span>
       <span class="date-value">{date_str}</span>
     </div>
     <div class="header-divider"></div>
@@ -424,9 +412,9 @@ class DailyGoldPriceCardBuilder:
                 d_match = re.search(r'\d{2}/\d{2}/\d{4}', footer_str)
                 date_num = d_match.group(0) if d_match else datetime.now(CAMBODIA_TZ).strftime("%d/%m/%Y")
 
-                # Exact coordinates aligned with main-card (85, 85) + date-badge (225, 214) + pill-rows
-                # date-value center: x = 85 + 225 + 164 + (192/2) = 570, y = 85 + 214 + 27 = 326
-                draw.text((570, 326), date_num, fill=(255, 251, 235), font=font_date, anchor="mm")
+                # Exact coordinates aligned with main-card (85, 85) + date-badge (265, 214, w=380) + pill-rows
+                # date-value center: x = 85 + 265 + 190 = 540, y = 85 + 214 + 27 = 326
+                draw.text((540, 326), date_num, fill=(255, 251, 235), font=font_date, anchor="mm")
 
                 # Prices right-aligned inside the 3 white rounded pills:
                 # x = 85 + 60 + 790 - 50 = 885; y = 85 + top + 73
