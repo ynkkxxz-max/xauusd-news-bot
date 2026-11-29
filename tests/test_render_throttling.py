@@ -430,9 +430,9 @@ class RenderThrottlingTests(unittest.TestCase):
     def test_sanitize_khmer_spelling_strips_orphan_dependent_vowels(self):
         from formatters.khmer_formatter import sanitize_khmer_spelling
 
-        raw = "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់ាតុល្យភាព"
+        raw = "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់ាតុល្យភាព。。"
         cleaned = sanitize_khmer_spelling(raw)
-        self.assertEqual(cleaned, "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់តុល្យភាព")
+        self.assertEqual(cleaned, "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់តុល្យភាព។")
 
 
 if __name__ == "__main__":

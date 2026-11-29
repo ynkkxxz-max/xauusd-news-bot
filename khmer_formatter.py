@@ -513,6 +513,7 @@ def sanitize_khmer_spelling(text: str) -> str:
     res = re.sub(r'([A-Za-z0-9])([\u1780-\u17D3])', r'\1 \2', res)
 
     # 9. Ensure no awkward whitespace before Khmer punctuation marks (។, ៕, ៖, ៗ, ៘)
+    res = re.sub(r'[。\uFF0E\u17D4]+', '។', res)
     res = re.sub(r'\s+([។៕៖ៗ៘])', r'\1', res)
 
     # 10. Ensure clean space after Khmer full stop (។) and Bariyoosan (៕)
