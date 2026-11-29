@@ -80,7 +80,7 @@ class HealthHandler(BaseHTTPRequestHandler):
                 "has_telegram_token": bool(os.getenv("TELEGRAM_BOT_TOKEN")),
                 "telegram_chat_id": os.getenv("TELEGRAM_CHAT_ID", ""),
                 "has_gemini_key": bool(os.getenv("GEMINI_API_KEY")),
-                "render_url": os.getenv("RENDER_EXTERNAL_URL", "https://xauusd-news-bot-1-a6gh.onrender.com"),
+                "render_url": os.getenv("RENDER_EXTERNAL_URL", ""),
                 "breaking_min_gap_s": BREAKING_ALERT_MIN_GAP,
                 "max_daily_breaking": MAX_DAILY_BREAKING_NEWS,
                 "breaking_check_interval_s": BREAKING_CHECK_INTERVAL,
@@ -125,11 +125,13 @@ def run_http_server():
 
 def run_self_pinger():
     """
-    Pings the public Render URL every 5 minutes (300 seconds) using lightweight HEAD request (0-byte payload)
-    so Render Free Tier never spins down due to inactivity, while using practically ZERO bandwidth.
-    Cadence: 300 seconds (5 minutes) provides an ironclad anti-sleep safety net well inside Render's 15m timeout.
+    Pings the active Render URL every 5 minutes (300 seconds) using lightweight HEAD request (0-byte payload)
+    to complement external keep-alive pings. Skips dead hardcoded URLs when RENDER_EXTERNAL_URL is not set.
     """
-    url = os.getenv("RENDER_EXTERNAL_URL", "https://xauusd-news-bot-1-a6gh.onrender.com")
+    base_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    if not base_url:
+        return
+    url = f"{base_url}/healthz"
 
     time.sleep(30) # Initial delay after startup
     while True:

@@ -275,6 +275,30 @@ class RenderThrottlingTests(unittest.TestCase):
 
         bot.notifier.delete_message.assert_called_once_with(3061)
 
+    def test_render_memory_caches_remain_bounded(self):
+        from collectors.story_video_builder import StoryVideoBuilder
+        import database
+
+        orig_videos = dict(StoryVideoBuilder._RECENT_USED_VIDEOS)
+        orig_dhashes = list(database._MEMORY_DHASH_CACHE)
+        try:
+            StoryVideoBuilder._RECENT_USED_VIDEOS.clear()
+            for idx in range(250):
+                StoryVideoBuilder.record_video_used(f"vid_{idx}")
+            self.assertLessEqual(len(StoryVideoBuilder._RECENT_USED_VIDEOS), 200)
+
+            database._MEMORY_DHASH_CACHE.clear()
+            mock_conn = MagicMock()
+            with patch("database.get_db_connection", return_value=mock_conn):
+                for idx in range(1050):
+                    database.record_image_dhash(f"{idx:016x}")
+            self.assertLessEqual(len(database._MEMORY_DHASH_CACHE), 1000)
+        finally:
+            StoryVideoBuilder._RECENT_USED_VIDEOS.clear()
+            StoryVideoBuilder._RECENT_USED_VIDEOS.update(orig_videos)
+            database._MEMORY_DHASH_CACHE.clear()
+            database._MEMORY_DHASH_CACHE.extend(orig_dhashes)
+
 
 if __name__ == "__main__":
     unittest.main()

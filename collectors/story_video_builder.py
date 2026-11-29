@@ -43,7 +43,10 @@ class StoryVideoBuilder:
 
     @classmethod
     def record_video_used(cls, video_key: str):
-        """Records video use to prevent repetition for 24 hours."""
+        """Records video use to prevent repetition for 24 hours (bounded for 512MB RAM safety)."""
+        if len(cls._RECENT_USED_VIDEOS) >= 200:
+            oldest = min(cls._RECENT_USED_VIDEOS, key=cls._RECENT_USED_VIDEOS.get)
+            cls._RECENT_USED_VIDEOS.pop(oldest, None)
         cls._RECENT_USED_VIDEOS[video_key] = time.time()
 
     @classmethod
@@ -82,7 +85,7 @@ class StoryVideoBuilder:
             v_key = hashlib.md5(direct_video_url.encode("utf-8")).hexdigest()
             if not cls.is_video_on_cooldown(f"vid_{v_key}"):
                 logger.info(f"[StoryVideoBuilder] Found direct publisher video candidate: {direct_video_url[:80]}...")
-                v_bytes = cls._download_video_stream(direct_video_url, max_bytes=25 * 1024 * 1024)
+                v_bytes = cls._download_video_stream(direct_video_url, max_bytes=10 * 1024 * 1024)
                 if v_bytes and len(v_bytes) >= 100 * 1024:  # At least 100KB
                     cls.record_video_used(f"vid_{v_key}")
                     logger.info(f"[StoryVideoBuilder] Successfully downloaded authentic publisher video ({len(v_bytes)} bytes).")
@@ -96,7 +99,7 @@ class StoryVideoBuilder:
                     v_key = hashlib.md5(scraped_vurl.encode("utf-8")).hexdigest()
                     if not cls.is_video_on_cooldown(f"vid_{v_key}"):
                         logger.info(f"[StoryVideoBuilder] Found article og:video candidate: {scraped_vurl[:80]}...")
-                        v_bytes = cls._download_video_stream(scraped_vurl, max_bytes=25 * 1024 * 1024)
+                        v_bytes = cls._download_video_stream(scraped_vurl, max_bytes=10 * 1024 * 1024)
                         if v_bytes and len(v_bytes) >= 100 * 1024:
                             cls.record_video_used(f"vid_{v_key}")
                             logger.info(f"[StoryVideoBuilder] Acquired authentic article video ({len(v_bytes)} bytes).")

@@ -449,7 +449,10 @@ def cleanup_old_records(days: int = 2) -> int:
     deleted_prices = cursor.rowcount
 
     conn.commit()
-    cursor.execute("VACUUM")
+    try:
+        cursor.execute("VACUUM")
+    except Exception as ve:
+        logger.debug(f"[DB Maintenance] VACUUM skipped: {ve}")
     conn.close()
     return deleted_news + deleted_events + deleted_prices
 
@@ -591,6 +594,8 @@ def record_image_dhash(dhash: str, epoch: float = None):
     try:
         int_h = int(dhash, 16)
         _MEMORY_DHASH_CACHE.append((int_h, now, dhash))
+        if len(_MEMORY_DHASH_CACHE) > 1000:
+            del _MEMORY_DHASH_CACHE[:-500]
     except Exception:
         pass
 

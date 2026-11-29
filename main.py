@@ -230,23 +230,25 @@ class XAUUSDNewsAssistantBot:
             self._is_standby_mode = False
             return False
 
-        try:
-            import urllib.request, json
-            render_url = "https://xauusd-news-bot-1-a6gh.onrender.com/status"
-            req = urllib.request.Request(render_url, headers={"User-Agent": "LocalStandbyCheck/1.0"})
-            with urllib.request.urlopen(req, timeout=3.5) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                if data.get("bot_running", False):
-                    uptime_h = data.get("uptime_hours", 0)
-                    if not getattr(self, "_is_standby_mode", False):
-                        logger.warning(
-                            f"[RENDER CLOUD DETECTED] Render Cloud is ONLINE & managing broadcasts 24/7 "
-                            f"(Uptime: {uptime_h}h). Local bot activated PASSIVE STANDBY mode (double-posts suppressed)!"
-                        )
-                    self._is_standby_mode = True
-                    return True
-        except Exception:
-            pass
+        base_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+        if base_url:
+            try:
+                import urllib.request, json
+                render_url = f"{base_url}/status"
+                req = urllib.request.Request(render_url, headers={"User-Agent": "LocalStandbyCheck/1.0"})
+                with urllib.request.urlopen(req, timeout=3.5) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if data.get("bot_running", False):
+                        uptime_h = data.get("uptime_hours", 0)
+                        if not getattr(self, "_is_standby_mode", False):
+                            logger.warning(
+                                f"[RENDER CLOUD DETECTED] Render Cloud is ONLINE & managing broadcasts 24/7 "
+                                f"(Uptime: {uptime_h}h). Local bot activated PASSIVE STANDBY mode (double-posts suppressed)!"
+                            )
+                        self._is_standby_mode = True
+                        return True
+            except Exception:
+                pass
 
         self._is_standby_mode = False
         return False
@@ -312,7 +314,10 @@ class XAUUSDNewsAssistantBot:
             import threading
             import urllib.request
             def pinger_worker():
-                url = os.getenv("RENDER_EXTERNAL_URL", "https://xauusd-news-bot-1-a6gh.onrender.com")
+                base_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+                if not base_url:
+                    return
+                url = f"{base_url}/healthz"
                 time.sleep(30)
                 while True:
                     try:
@@ -452,6 +457,8 @@ class XAUUSDNewsAssistantBot:
             synced_count = 0
 
             for page in range(max_pages):
+                if (time.time() - now) > 12.0:
+                    break
                 try:
                     resp = requests.get(current_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=6)
                     if resp.status_code != 200:
@@ -461,6 +468,8 @@ class XAUUSDNewsAssistantBot:
                     earliest_pid = None
 
                     for part in parts[1:]:
+                        if (time.time() - now) > 12.0:
+                            break
                         m_id = re.search(r'data-post="GoldMarketKH8888/(\d+)"', part)
                         if not m_id:
                             continue

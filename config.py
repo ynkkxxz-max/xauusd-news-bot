@@ -47,7 +47,7 @@ BREAKING_CHECK_INTERVAL = float(os.getenv("BREAKING_CHECK_INTERVAL", "45"))
 RSS_CACHE_TTL = float(os.getenv("RSS_CACHE_TTL", "60"))
 RSS_MAX_WORKERS = int(os.getenv("RSS_MAX_WORKERS", "8"))
 MAX_BREAKING_ANALYSES_PER_CYCLE = int(os.getenv("MAX_BREAKING_ANALYSES_PER_CYCLE", "3"))
-PREWARM_INTERVAL = float(os.getenv("PREWARM_INTERVAL", "30"))
+PREWARM_INTERVAL = float(os.getenv("PREWARM_INTERVAL", "60"))
 
 
 # Timezone (Cambodia Time UTC+7)
