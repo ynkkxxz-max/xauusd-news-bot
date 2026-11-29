@@ -505,16 +505,16 @@ class XAUUSDNewsAssistantBot:
         except Exception as e:
             logger.debug(f"[LiveChannelImageSync error] {e}")
 
-    def _is_daily_price_already_in_channel(self, date_str: str, session_type: str = "") -> bool:
+    def _get_channel_gold_card_ids(self, date_str: str, session_type: str = "") -> list:
         """
-        Inspects live channel feed (@GoldMarketKH8888) to verify if the daily gold price graphic card
-        has ALREADY been broadcasted for this session.
-        Guarantees ZERO duplication across multiple instances (Render cloud + Local PC) or container restarts.
+        Inspects live channel feed (@GoldMarketKH8888) and returns sorted integer message IDs
+        of daily gold price cards matching (date_str, session_type).
         """
+        found_ids = []
         try:
             channel_html = self._fetch_channel_html(max_cache_age=0.0)
             if not channel_html:
-                return False
+                return []
             parts = channel_html.split('<div class="tgme_widget_message_wrap')
             for part in parts[1:]:
                 m_id = re.search(r'data-post="GoldMarketKH8888/(\d+)"', part)
@@ -531,8 +531,7 @@ class XAUUSDNewsAssistantBot:
                 except Exception:
                     continue
 
-                post_date = dt_kh.strftime('%Y-%m-%d')
-                if post_date != date_str:
+                if dt_kh.strftime('%Y-%m-%d') != date_str:
                     continue
 
                 kh_hour = dt_kh.hour
@@ -550,12 +549,22 @@ class XAUUSDNewsAssistantBot:
                 post_session = "morning" if 7 <= kh_hour <= 9 else ("evening" if 19 <= kh_hour <= 21 else "")
                 if session_type:
                     if post_session == session_type:
-                        logger.info(f"[LiveChannelGuard] Daily gold price ({session_type}) already exists in channel (Post #{m_id.group(1)} at {dt_kh.strftime('%H:%M:%S')}). Suppressing duplicate dispatch.")
-                        return True
+                        found_ids.append(int(m_id.group(1)))
                 elif post_session:
-                    return True
+                    found_ids.append(int(m_id.group(1)))
         except Exception as e:
             logger.debug(f"[Channel Gold Price Check] {e}")
+        return sorted(found_ids)
+
+    def _is_daily_price_already_in_channel(self, date_str: str, session_type: str = "") -> bool:
+        """
+        Inspects live channel feed (@GoldMarketKH8888) to verify if the daily gold price graphic card
+        has ALREADY been broadcasted for this session.
+        """
+        ids = self._get_channel_gold_card_ids(date_str, session_type)
+        if ids:
+            logger.info(f"[LiveChannelGuard] Daily gold price ({session_type or 'any'}) already exists in channel (Post #{ids[0]}). Suppressing duplicate dispatch.")
+            return True
         return False
 
     def check_daily_gold_price(self):
@@ -601,12 +610,26 @@ class XAUUSDNewsAssistantBot:
             self._daily_price_locks.add(session_key)
             return
 
-        # 5. Live Telegram Channel Feed Verification (Fresh Triple-Shield Multi-Instance Guard)
-        # Force fresh fetch (max_cache_age=0) right before daily card send so restarts never duplicate
+        # 5. Live Telegram Channel Feed Verification + Multi-Instance Stagger Shield
+        # If multiple Render/cloud containers wake at 07:00/19:00 simultaneously, stagger randomly (4-32s)
+        # plus extra 20s yield if a 409 Conflict was observed, then re-check the live channel!
         if self._is_daily_price_already_in_channel(today_str, session_type):
             self._daily_price_locks.add(session_key)
             database.record_daily_price_sent(session_key, 999999)
             return
+
+        if os.getenv("SIMULATION_MODE", "").lower() not in ("true", "1", "yes"):
+            import random
+            stagger_s = random.uniform(4.0, 32.0)
+            last_409 = getattr(self.notifier, "_last_409_ts", 0.0)
+            if isinstance(last_409, (int, float)) and last_409 > 0 and (time.time() - last_409) < 90.0:
+                stagger_s += 20.0
+            logger.info(f"[DailyGoldStagger] Waiting {stagger_s:.1f}s anti-collision stagger before final channel check...")
+            time.sleep(stagger_s)
+            if self._is_daily_price_already_in_channel(today_str, session_type):
+                self._daily_price_locks.add(session_key)
+                database.record_daily_price_sent(session_key, 999999)
+                return
 
         # 6. Trigger Daily Gold Price broadcast (07:00 AM or 07:00 PM) with valid-price guard
         self._daily_price_locks.add(session_key)
@@ -631,6 +654,17 @@ class XAUUSDNewsAssistantBot:
 
         msg_id = res.get("result", {}).get("message_id") if res else None
         if msg_id:
+            # Post-Send Tie-Breaker: If another container raced within the same second, lowest msg_id wins; higher ID deletes itself!
+            if os.getenv("SIMULATION_MODE", "").lower() not in ("true", "1", "yes"):
+                time.sleep(5.0)
+                live_gold_ids = self._get_channel_gold_card_ids(today_str, session_type)
+                if any(eid < int(msg_id) for eid in live_gold_ids):
+                    logger.warning(f"[DailyGoldTieBreaker] Earlier card #{min(live_gold_ids)} already exists; self-deleting duplicate #{msg_id}!")
+                    self.notifier.delete_message(msg_id)
+                    database.record_daily_price_sent(session_key, min(live_gold_ids))
+                    database.set_state(f"daily_gold_count_{today_str}", str(max(daily_gold_count + 1, 1)))
+                    return
+
             database.record_daily_price_sent(session_key, msg_id)
             database.set_state(f"daily_gold_count_{today_str}", str(daily_gold_count + 1))
             logger.info(f"Daily Gold Price broadcast completed for {session_key} ({session_label}) (msg_id: {msg_id}).")
@@ -2787,8 +2821,16 @@ class XAUUSDNewsAssistantBot:
                     if pe not in entities:
                         entities.append(pe)
 
-            # Minimal micro-jitter to prevent concurrency race
-            time.sleep(0.05)
+            # Multi-instance breaking news stagger + fresh channel collision shield
+            if os.getenv("SIMULATION_MODE", "").lower() not in ("true", "1", "yes"):
+                import random
+                b_stagger = random.uniform(2.0, 12.0)
+                last_409 = getattr(self.notifier, "_last_409_ts", 0.0)
+                if isinstance(last_409, (int, float)) and last_409 > 0 and (time.time() - last_409) < 90.0:
+                    b_stagger += 15.0
+                time.sleep(b_stagger)
+            else:
+                time.sleep(0.05)
 
             # Re-verify channel feed right before dispatch (with fresh real-time web check)
             if self._is_already_in_telegram_channel(title, it.get("link", ""), khmer_text=msg, fresh=True):

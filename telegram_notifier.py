@@ -316,6 +316,7 @@ class TelegramNotifier:
         adapter = HTTPAdapter(pool_connections=4, pool_maxsize=4)
         self._session.mount("https://", adapter)
         self._last_409_warn_ts = 0.0
+        self._last_409_ts = 0.0
 
     def is_configured(self) -> bool:
         return bool(self.bot_token and self.chat_id and self.bot_token != "YOUR_TELEGRAM_BOT_TOKEN_HERE")
@@ -1215,6 +1216,7 @@ class TelegramNotifier:
             resp = self._session.get(url, params=params, timeout=(4, timeout + 5))
             if resp.status_code == 409:
                 now = time.time()
+                self._last_409_ts = now
                 if now - getattr(self, "_last_409_warn_ts", 0.0) > 60.0:
                     logger.warning("[TelegramNotifier] 409 Conflict on getUpdates (another bot instance active). Backing off.")
                     self._last_409_warn_ts = now

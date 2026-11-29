@@ -189,11 +189,13 @@ class RenderThrottlingTests(unittest.TestCase):
         bot.gold_collector = MagicMock()
         bot.gold_card_builder = MagicMock()
         bot.notifier = MagicMock()
+        bot.notifier._last_409_ts = 0.0
         bot._is_daily_price_already_in_channel = MagicMock(return_value=False)
 
         morning_dt = config.CAMBODIA_TZ.localize(datetime(2026, 11, 28, 7, 1, 0))
-        with patch("main.datetime") as mock_dt:
+        with patch("main.datetime") as mock_dt, patch("main.time.sleep"):
             mock_dt.now.return_value = morning_dt
+            mock_dt.fromisoformat.side_effect = datetime.fromisoformat
             # 1. Invalid $0 spot price must NOT send or lock out retry
             bot.gold_collector.fetch_price.return_value = {"price_oz": 0.0}
             with patch("main.database.get_state", return_value="0"), patch("main.database.is_daily_price_sent", return_value=False):
@@ -229,6 +231,49 @@ class RenderThrottlingTests(unittest.TestCase):
         png = builder._render_with_pillow("$4,405", "$440", "$3,653", "ថ្ងៃ 28/11/2026")
         self.assertIsNotNone(png)
         self.assertGreater(len(png), 100000)
+
+    def test_daily_gold_card_live_channel_detection_and_tie_breaker(self):
+        bot = XAUUSDNewsAssistantBot.__new__(XAUUSDNewsAssistantBot)
+        bot._is_standby_mode = False
+        bot._last_cloud_check_ts = time.time()
+        bot._daily_price_locks = set()
+        bot.gold_collector = MagicMock()
+        bot.gold_card_builder = MagicMock()
+        bot.notifier = MagicMock()
+        bot.notifier._last_409_ts = 0.0
+
+        sample_html = (
+            '<div class="tgme_widget_message_wrap">'
+            '<div class="tgme_widget_message" data-post="GoldMarketKH8888/3059">'
+            '<a class="tgme_widget_message_photo_wrap" style="width:800px;background-image:url(\'x.jpg\')">'
+            '<div class="tgme_widget_message_photo" style="padding-top:100%"></div></a>'
+            '<time datetime="2026-11-29T00:00:18+00:00"></time>'
+            '</div></div>'
+        )
+        bot._fetch_channel_html = MagicMock(return_value=sample_html)
+        self.assertEqual(bot._get_channel_gold_card_ids("2026-11-29", "morning"), [3059])
+        self.assertTrue(bot._is_daily_price_already_in_channel("2026-11-29", "morning"))
+
+        # Tie-breaker: if send_photo returns 3061 while 3059 already exists in channel, self-delete 3061!
+        morning_dt = config.CAMBODIA_TZ.localize(datetime(2026, 11, 29, 7, 0, 5))
+        bot.gold_collector.fetch_price.return_value = {"price_oz": 3653.49}
+        bot.gold_card_builder.build_card_png.return_value = b"P" * 6000
+        bot.notifier.send_photo.return_value = {"ok": True, "result": {"message_id": 3061}}
+        with (
+            patch("main.datetime") as mock_dt,
+            patch("main.time.sleep"),
+            patch("main.database.get_state", return_value="0"),
+            patch("main.database.is_daily_price_sent", return_value=False),
+            patch("main.database.record_daily_price_sent"),
+            patch("main.database.set_state"),
+        ):
+            mock_dt.now.return_value = morning_dt
+            mock_dt.fromisoformat.side_effect = datetime.fromisoformat
+            # Pre-send checks (before & after stagger) see empty channel; post-send check sees [3059, 3061]
+            bot._fetch_channel_html = MagicMock(side_effect=["", "", sample_html + '<div class="tgme_widget_message_wrap" data-post="GoldMarketKH8888/3061"></div>'])
+            bot.check_daily_gold_price()
+
+        bot.notifier.delete_message.assert_called_once_with(3061)
 
 
 if __name__ == "__main__":
