@@ -2668,7 +2668,9 @@ class XAUUSDNewsAssistantBot:
         recent_sent_titles = database.get_recent_news_titles(hours=24)
         recent_kh_headlines = database.get_recent_khmer_headlines(hours=24)
         analyses_this_cycle = 0
+        cycle_start_ts = time.time()
         for it in pending:
+            self._last_loop_heartbeat = time.time()
             title = it["title"]
             desc = it.get("description", "")
 
@@ -2816,9 +2818,9 @@ class XAUUSDNewsAssistantBot:
                 self._broadcasted_titles_cache.add(title.lower())
                 continue
 
-            # Cap heavy article-HTML + AI analysis calls per loop cycle to prevent Render CPU/RAM spikes
-            if analyses_this_cycle >= max(1, MAX_BREAKING_ANALYSES_PER_CYCLE):
-                logger.info(f"[RENDER CYCLE BUDGET] Reached max {MAX_BREAKING_ANALYSES_PER_CYCLE} AI analyses this cycle. Deferring remaining {len(pending)} candidates.")
+            # Cap heavy article-HTML + AI analysis calls & wall-clock time per loop cycle to prevent Render CPU/RAM/heartbeat stalls
+            if analyses_this_cycle >= max(1, MAX_BREAKING_ANALYSES_PER_CYCLE) or (analyses_this_cycle >= 1 and (time.time() - cycle_start_ts) > 45.0):
+                logger.info(f"[RENDER CYCLE BUDGET] Reached cycle limit ({analyses_this_cycle}/{MAX_BREAKING_ANALYSES_PER_CYCLE} analyses, {time.time() - cycle_start_ts:.1f}s). Deferring remaining {len(pending)} candidates.")
                 break
             analyses_this_cycle += 1
 
@@ -2894,6 +2896,7 @@ class XAUUSDNewsAssistantBot:
             unapproved_body_words = find_unapproved_english_words(narrative_body, min_len=4)
 
             # Auto-Repair Gate: Translate flagged leftover English words via AI proofreader instead of immediately dropping
+            already_proofread = False
             if (untranslated_words or unapproved_body_words) and hasattr(self.analyzer, "proofread_khmer_post") and isinstance(analysis, dict):
                 bad_words = list(dict.fromkeys(untranslated_words + unapproved_body_words))
                 try:
@@ -2904,6 +2907,7 @@ class XAUUSDNewsAssistantBot:
                         extra_fix_words=bad_words,
                     )
                     if isinstance(repaired, dict):
+                        already_proofread = True
                         if repaired.get("headline_km"):
                             analysis["headline_km"] = repaired["headline_km"]
                             hl_km = repaired["headline_km"]
@@ -2974,6 +2978,7 @@ class XAUUSDNewsAssistantBot:
                         entities.append(pe)
 
             # Multi-instance breaking news stagger + fresh channel collision shield
+            self._last_loop_heartbeat = time.time()
             if os.getenv("SIMULATION_MODE", "").lower() not in ("true", "1", "yes"):
                 import random
                 b_stagger = random.uniform(2.0, 12.0)
@@ -2983,6 +2988,7 @@ class XAUUSDNewsAssistantBot:
                 time.sleep(b_stagger)
             else:
                 time.sleep(0.05)
+            self._last_loop_heartbeat = time.time()
 
             # Re-verify channel feed right before dispatch (with fresh real-time web check)
             if self._is_already_in_telegram_channel(title, it.get("link", ""), khmer_text=msg, fresh=True):
@@ -3002,9 +3008,9 @@ class XAUUSDNewsAssistantBot:
                 logger.info(f"[CHANNEL COLLISION PREVENTED] Pre-flight gap is {effective_pre_gap:.1f}s (< {min_post_gap}s required). Deferring to next cycle.")
                 break
 
-            # Final AI Lexical & English Copy-Edit Gate right before formatting/dispatch
+            # Final AI Lexical & English Copy-Edit Gate right before formatting/dispatch (skip if already proofread above)
             try:
-                if hasattr(self.analyzer, "proofread_khmer_post") and isinstance(analysis, dict):
+                if not already_proofread and hasattr(self.analyzer, "proofread_khmer_post") and isinstance(analysis, dict):
                     proofed = self.analyzer.proofread_khmer_post(
                         headline_km=analysis.get("headline_km", ""),
                         key_event=analysis.get("key_event") or analysis.get("what_happened", ""),
