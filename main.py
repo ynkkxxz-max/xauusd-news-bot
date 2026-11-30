@@ -1068,6 +1068,20 @@ class XAUUSDNewsAssistantBot:
                 pass
             logger.info(f"[DB Auto-Maintenance] Cleaned {cleaned} old records (retention: 2 days) and executed VACUUM successfully.")
 
+    def _get_latest_channel_post_id(self) -> int:
+        """Resolves latest post ID from DB or public channel HTML fallback across Render restarts."""
+        last_saved = database.get_state("last_channel_post_id")
+        if last_saved and last_saved.isdigit():
+            return int(last_saved)
+        try:
+            html_doc = self._fetch_channel_html(max_cache_age=0.0)
+            ids = re.findall(r'data-post="GoldMarketKH8888/(\d+)"', html_doc or "")
+            if ids:
+                return int(ids[-1])
+        except Exception:
+            pass
+        return 0
+
     def _edit_channel_post_smart(self, pid: int, new_text: str) -> dict:
         """Edits an existing channel post in-place, auto-detecting caption vs text-only messages."""
         try:
@@ -1078,13 +1092,14 @@ class XAUUSDNewsAssistantBot:
         if not clean:
             return {"ok": False, "error": "Empty text"}
 
+        safe_caption = self._truncate_html_caption(clean, max_visible_chars=950)
         has_photo_hint = database.get_state(f"post_has_photo_{pid}")
         if has_photo_hint == "0":
             res = self.notifier.edit_message_text(pid, clean, parse_mode="HTML")
             if not (res and res.get("ok")) and "no text" in str((res or {}).get("description", "")).lower():
-                res = self.notifier.edit_message_caption(pid, clean[:1000], parse_mode="HTML")
+                res = self.notifier.edit_message_caption(pid, safe_caption, parse_mode="HTML")
         else:
-            res = self.notifier.edit_message_caption(pid, clean[:1000], parse_mode="HTML")
+            res = self.notifier.edit_message_caption(pid, safe_caption, parse_mode="HTML")
             err_desc = str((res or {}).get("description", "")).lower()
             if not (res and res.get("ok")) and ("no caption" in err_desc or "no media" in err_desc or "message can't be edited" in err_desc or "caption" in err_desc):
                 res = self.notifier.edit_message_text(pid, clean, parse_mode="HTML")
@@ -1092,7 +1107,9 @@ class XAUUSDNewsAssistantBot:
         if res and res.get("ok"):
             if not hasattr(self, "_healed_posts_cache"):
                 self._healed_posts_cache = {}
-            self._healed_posts_cache[pid] = re.sub(r'<[^>]+>', ' ', clean).strip()
+            plain = re.sub(r'</?(?:b|strong|i|em|u|ins|s|strike|del|a|code|pre|blockquote)(?:\s[^>]*)?>', '', clean, flags=re.IGNORECASE)
+            plain = re.sub(r'[ \t]+', ' ', re.sub(r'<[^>]+>', ' ', plain)).strip()
+            self._healed_posts_cache[pid] = plain
             self._cached_channel_html = ""
         return res or {"ok": False, "error": "Unknown edit error"}
 
@@ -1275,9 +1292,7 @@ class XAUUSDNewsAssistantBot:
                     if len(parts) > 1 and parts[1].isdigit():
                         del_id = int(parts[1])
                     else:
-                        last_saved = database.get_state("last_channel_post_id")
-                        if last_saved and last_saved.isdigit():
-                            del_id = int(last_saved)
+                        del_id = self._get_latest_channel_post_id() or None
 
                     if del_id:
                         ok = self.notifier.delete_message(del_id)
@@ -1312,8 +1327,7 @@ class XAUUSDNewsAssistantBot:
                 if arg_target and arg_target.isdigit():
                     edit_id = int(arg_target)
                 else:
-                    last_saved = database.get_state("last_channel_post_id")
-                    edit_id = int(last_saved) if (last_saved and last_saved.isdigit()) else None
+                    edit_id = self._get_latest_channel_post_id() or None
                     if not arg_target and text.split(None, 1)[1:]:
                         new_body = text.split(None, 1)[1].strip()
                 if not edit_id:
@@ -2134,10 +2148,12 @@ class XAUUSDNewsAssistantBot:
                 m_text = re.search(r'<div class="tgme_widget_message_(?:text|caption)[^"]*"[^>]*>(.*?)</div>', part, re.DOTALL)
                 clean_html = m_text.group(1) if m_text else ""
 
-                # convert <br> to newline
+                # Convert <br> to newline, strip inline formatting tags cleanly without extra spaces
                 cleaned_br = re.sub(r'<br\s*/?>', '\n', clean_html)
-                clean_text = html_module.unescape(re.sub(r'<[^>]+>', ' ', cleaned_br)).strip()
-                clean_text = re.sub(r'\n{3,}', '\n\n', clean_text)
+                cleaned_inline = re.sub(r'</?(?:b|strong|i|em|u|ins|s|strike|del|a|code|pre|blockquote)(?:\s[^>]*)?>', '', cleaned_br, flags=re.IGNORECASE)
+                clean_text = html_module.unescape(re.sub(r'<[^>]+>', ' ', cleaned_inline)).strip()
+                clean_text = "\n".join(re.sub(r'[ \t]{2,}', ' ', ln).strip() for ln in clean_text.splitlines())
+                clean_text = re.sub(r'\n{3,}', '\n\n', clean_text).strip()
 
                 m_photos = re.findall(r"background-image:url\(['\"]?([^'\")]+)['\"]?\)", part)
                 real_photos = [p for p in m_photos if 'emoji' not in p]

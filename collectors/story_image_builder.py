@@ -382,6 +382,11 @@ class StoryImageBuilder:
                     direct_hash = hashlib.md5(direct_photo[:1000]).hexdigest()
                     if not cls.is_asset_on_cooldown(f"direct_{direct_hash}"):
                         enhanced = cls.enhance_image_for_vip(direct_photo)
+                        try:
+                            from analyzers.vision_verifier import VisionQualityGate
+                            VisionQualityGate.mark_preverified(direct_photo, enhanced)
+                        except Exception:
+                            pass
                         if not cls.is_image_visually_duplicate(enhanced):
                             cls.record_asset_used(f"direct_{direct_hash}")
                             logger.info(f"[StoryImageBuilder] Using verified direct publisher article photo (enhanced for VIP).")

@@ -155,7 +155,7 @@ class InternetImageFetcher:
         return True
 
     @classmethod
-    def verify_and_enhance_image(cls, img_bytes: bytes, headline: str = "", summary: str = "") -> bytes:
+    def verify_and_enhance_image(cls, img_bytes: bytes, headline: str = "", summary: str = "", require_ai_verification: bool = False) -> bytes:
         """
         Validates dimensions, aspect ratio, perceptual uniqueness, and enhances for mobile viewing.
         Returns enhanced image bytes or None if invalid or duplicate.
@@ -209,7 +209,12 @@ class InternetImageFetcher:
                 if headline:
                     try:
                         from analyzers.vision_verifier import VisionQualityGate
-                        v_res = VisionQualityGate.verify_image(final_bytes, headline=headline, summary=summary)
+                        v_res = VisionQualityGate.verify_image(
+                            final_bytes,
+                            headline=headline,
+                            summary=summary,
+                            require_ai_verification=require_ai_verification,
+                        )
                         if not v_res.get("is_valid", True):
                             logger.warning(f"[InternetImageFetcher] VisionQualityGate rejected: {v_res.get('reason')}")
                             return None
@@ -353,7 +358,7 @@ class InternetImageFetcher:
                     try:
                         raw_img = cls._download_capped(thumb, timeout=4.5, max_bytes=cls.MAX_IMAGE_BYTES)
                         if raw_img:
-                            verified = cls.verify_and_enhance_image(raw_img, headline=headline, summary=summary)
+                            verified = cls.verify_and_enhance_image(raw_img, headline=headline, summary=summary, require_ai_verification=True)
                             if verified:
                                 logger.info(f"[InternetImageFetcher] Found verified live editorial press photo from Wikipedia API for '{sq}': {thumb[:80]}")
                                 return verified

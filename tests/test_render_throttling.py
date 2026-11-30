@@ -524,6 +524,28 @@ class RenderThrottlingTests(unittest.TestCase):
         bot.news_collector.clear_item.assert_called_once_with(news_id="stale_1", link="https://ex.com/stale", title="Old Market Wrap")
         mock_rec.assert_called_once()
 
+    def test_vision_gate_rejects_unverified_tier3_on_429_and_sets_cooldown(self):
+        import io
+        from PIL import Image
+        from analyzers.vision_verifier import VisionQualityGate
+
+        buf = io.BytesIO()
+        Image.new("RGB", (600, 400), color=(30, 60, 90)).save(buf, format="JPEG")
+        img_bytes = buf.getvalue()
+
+        VisionQualityGate._VERIFIED_CACHE.clear()
+        VisionQualityGate._cooldown_until = 0.0
+        mock_resp = MagicMock()
+        mock_resp.status_code = 429
+
+        with patch("analyzers.vision_verifier.GEMINI_KEYS_POOL", ["dummy_key"]), \
+             patch("analyzers.vision_verifier.requests.post", return_value=mock_resp):
+            res = VisionQualityGate.verify_image(img_bytes, "USD Index recovery", require_ai_verification=True)
+
+        self.assertFalse(res.get("is_valid"))
+        self.assertGreater(VisionQualityGate._cooldown_until, 0.0)
+        VisionQualityGate._cooldown_until = 0.0
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,29 +19,50 @@ class VisionQualityGate:
     4. 100% story-accurate editorial alignment.
     """
 
-    _VERIFIED_CACHE = {}  # hash -> dict(is_valid, reason, detected_subject)
+    _VERIFIED_CACHE = {}  # cache_key -> dict(is_valid, reason, detected_subject)
     _MAX_CACHE_SIZE = 256
+    _cooldown_until = 0.0
 
     @classmethod
-    def _cache_put(cls, img_hash: str, value: dict):
+    def _cache_put(cls, cache_key: str, value: dict):
         if len(cls._VERIFIED_CACHE) >= cls._MAX_CACHE_SIZE:
             # Evict oldest entry to keep RAM bounded on Render 512MB tier
             oldest_key = next(iter(cls._VERIFIED_CACHE))
             cls._VERIFIED_CACHE.pop(oldest_key, None)
-        cls._VERIFIED_CACHE[img_hash] = value
+        cls._VERIFIED_CACHE[cache_key] = value
 
     @classmethod
-    def verify_image(cls, image_bytes: bytes, headline: str, summary: str = "") -> dict:
+    def mark_preverified(cls, src_bytes: bytes, dst_bytes: bytes):
+        """Propagates a verified result from source bytes to enhanced/re-encoded bytes to avoid duplicate Vision API calls."""
+        if not src_bytes or not dst_bytes:
+            return
+        src_hash = hashlib.md5(src_bytes[:4000]).hexdigest()
+        dst_hash = hashlib.md5(dst_bytes[:4000]).hexdigest()
+        for suffix in (":strict", ":std"):
+            cached = cls._VERIFIED_CACHE.get(f"{src_hash}{suffix}")
+            if cached and cached.get("is_valid"):
+                cls._cache_put(f"{dst_hash}:std", cached)
+                cls._cache_put(f"{dst_hash}:strict", cached)
+                break
+
+    @classmethod
+    def verify_image(cls, image_bytes: bytes, headline: str, summary: str = "", require_ai_verification: bool = False) -> dict:
         if not image_bytes or len(image_bytes) < 3000:
             return {"is_valid": False, "reason": "Image bytes empty or too small"}
 
         img_hash = hashlib.md5(image_bytes[:4000]).hexdigest()
-        if img_hash in cls._VERIFIED_CACHE:
-            cached = cls._VERIFIED_CACHE[img_hash]
+        cache_key = f"{img_hash}:{'strict' if require_ai_verification else 'std'}"
+        if cache_key in cls._VERIFIED_CACHE:
+            cached = cls._VERIFIED_CACHE[cache_key]
             logger.debug(f"[VisionQualityGate] Cache hit for {img_hash[:8]}: is_valid={cached.get('is_valid')}")
             return cached
 
+        import time
+        in_cooldown = time.time() < cls._cooldown_until
+
         if not GEMINI_KEYS_POOL:
+            if require_ai_verification:
+                return {"is_valid": False, "reason": "Gemini Vision required for Tier 3 image verification"}
             logger.warning("[VisionQualityGate] No Gemini API keys found. Allowing image with basic rule guard.")
             return {"is_valid": True, "reason": "No Gemini API key available"}
 
@@ -82,35 +103,50 @@ Answer in STRICT JSON format:
             }
         }
 
-        candidate_models = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+        candidate_models = [GEMINI_MODEL, "gemini-flash-lite-latest"]
         seen_models = set()
         models = [m for m in candidate_models if m and not (m in seen_models or seen_models.add(m))]
 
-        for key in GEMINI_KEYS_POOL:
-            for model in models:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-                try:
-                    resp = requests.post(url, json=payload, timeout=8)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-                        parsed = json.loads(raw_text)
-                        cls._cache_put(img_hash, parsed)
-                        logger.info(
-                            f"[VisionQualityGate] Result for '{headline[:40]}...': "
-                            f"valid={parsed.get('is_valid')} | subject='{parsed.get('detected_subject')}' | "
-                            f"reason='{parsed.get('reason')}'"
-                        )
-                        return parsed
-                    elif resp.status_code == 429:
+        hit_429 = False
+        if not in_cooldown:
+            for key in GEMINI_KEYS_POOL:
+                for model in models:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+                    try:
+                        resp = requests.post(url, json=payload, timeout=6)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+                            parsed = json.loads(raw_text)
+                            cls._cache_put(f"{img_hash}:std", parsed)
+                            cls._cache_put(f"{img_hash}:strict", parsed)
+                            logger.info(
+                                f"[VisionQualityGate] Result for '{headline[:40]}...': "
+                                f"valid={parsed.get('is_valid')} | subject='{parsed.get('detected_subject')}' | "
+                                f"reason='{parsed.get('reason')}'"
+                            )
+                            return parsed
+                        elif resp.status_code == 429:
+                            hit_429 = True
+                            continue
+                    except Exception as e:
+                        logger.debug(f"[VisionQualityGate] Exception on {model}: {e}")
                         continue
-                except Exception as e:
-                    logger.debug(f"[VisionQualityGate] Exception on {model}: {e}")
-                    continue
+            if hit_429:
+                cls._cooldown_until = time.time() + 300.0
+                logger.warning("[VisionQualityGate] Quota limit hit — pausing Vision AI calls for 300s to protect Render speed.")
 
-        # Intelligent Rule-Based Structural Verification Fallback
-        # When Gemini API quota is exhausted (HTTP 429) or network times out, do NOT reject authentic high-res news photos!
-        # Perform rigorous structural and heuristic editorial inspection:
+        if require_ai_verification:
+            strict_fail = {
+                "is_valid": False,
+                "reason": "Tier 3 image rejected: Gemini Vision unavailable/quota reached to confirm story match",
+                "detected_subject": "Unverified external search image",
+            }
+            cls._cache_put(cache_key, strict_fail)
+            return strict_fail
+
+        # Intelligent Rule-Based Structural Verification Fallback (only for Tier 1/2 publisher images)
+        # When Gemini API quota is exhausted (HTTP 429) or network times out, perform structural inspection:
         try:
             import io
             from PIL import Image
@@ -143,11 +179,11 @@ Answer in STRICT JSON format:
                     "reason": "Passed high-fidelity structural editorial gate (Gemini quota fallback)",
                     "detected_subject": "Authentic verified editorial photo"
                 }
-                cls._cache_put(img_hash, fallback)
+                cls._cache_put(cache_key, fallback)
                 return fallback
         except Exception as err:
             logger.warning(f"[VisionQualityGate] Structural verification error: {err}")
 
         fallback = {"is_valid": False, "reason": "Image failed structural verification and Gemini quota unavailable"}
-        cls._cache_put(img_hash, fallback)
+        cls._cache_put(cache_key, fallback)
         return fallback
