@@ -488,9 +488,9 @@ class GeminiAnalyzer:
         return bool(USE_GEMINI and (self.api_key or self.api_keys) and self.api_key != "YOUR_GEMINI_API_KEY_HERE")
 
     def _post(self, payload: dict, max_retries: int = 1) -> dict:
-        """POSTs to Gemini with dual-key pool and multi-model fallback on quota/transient errors."""
+        """POSTs to Gemini with dual-key pool and fast 2-model fallback on quota/transient errors."""
         self._throttle_wait()
-        candidate_models = [self.model, "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+        candidate_models = [self.model, "gemini-flash-lite-latest"]
         seen = set()
         models_to_try = [m for m in candidate_models if m and not (m in seen or seen.add(m))]
 
@@ -506,7 +506,7 @@ class GeminiAnalyzer:
                             endpoint,
                             params={"key": current_key},
                             json=payload,
-                            timeout=25,
+                            timeout=18,
                         )
                         GeminiAnalyzer._last_request_ts = time.time()
                         if resp.status_code == 429:

@@ -434,6 +434,9 @@ class RenderThrottlingTests(unittest.TestCase):
         cleaned = sanitize_khmer_spelling(raw)
         self.assertEqual(cleaned, "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់តុល្យភាព។")
 
+        raw2 = "វាការរំពឹងទុក និងច្របាច់បញ្ចុះតម្លៃ"
+        self.assertEqual(sanitize_khmer_spelling(raw2), "ស្ថានភាពនេះឆ្លុះបញ្ចាំងពីការរំពឹងទុក និងទម្លាក់តម្លៃ")
+
     def test_english_leakage_gate_allows_proper_nouns_rejects_prose_leaks(self):
         from formatters.khmer_formatter import find_unapproved_english_words
 

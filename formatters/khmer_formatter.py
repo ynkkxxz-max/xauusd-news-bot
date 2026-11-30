@@ -521,6 +521,9 @@ def sanitize_khmer_spelling(text: str) -> str:
 
     # 11. Strip orphan Khmer dependent vowels after whitespace, punctuation, or terminal diacritics (e.g. 'ដល់ាតុល្យភាព' -> 'ដល់តុល្យភាព')
     res = re.sub(r'(?:^|(?<=[\s.,;:!?()\[\]"\'\u17C7\u17C8\u17CB\u17CD-\u17D1\u17D4-\u17DA]))[\u17B6-\u17C5]+', '', res)
+    # Fix dropped-verb/awkward translation slips observed in live production
+    res = re.sub(r'(?:^|(?<=[\s\n]))វាការ(?=[ក-អ])', 'ស្ថានភាពនេះឆ្លុះបញ្ចាំងពីការ', res)
+    res = res.replace('ច្របាច់បញ្ចុះតម្លៃ', 'ទម្លាក់តម្លៃ')
 
     # 12. Strip all colons and trailing ellipsis from inside <b>...</b>
     def _clean_headline_inner(m):
