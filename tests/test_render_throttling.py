@@ -445,6 +445,58 @@ class RenderThrottlingTests(unittest.TestCase):
         leaks = find_unapproved_english_words(leaked_prose, min_len=4)
         self.assertTrue(len(leaks) >= 4, f"Expected English prose leaks, got {leaks}")
 
+    def test_edit_channel_post_smart_falls_back_from_caption_to_text(self):
+        import main
+
+        bot = main.XAUUSDNewsAssistantBot.__new__(main.XAUUSDNewsAssistantBot)
+        bot._healed_posts_cache = {}
+        bot._cached_channel_html = "cached"
+        bot.notifier = MagicMock()
+        bot.notifier.edit_message_caption.return_value = {"ok": False, "description": "Bad Request: there is no caption in the message"}
+        bot.notifier.edit_message_text.return_value = {"ok": True, "result": {"message_id": 3067}}
+
+        with patch("main.database.get_state", return_value=None):
+            res = bot._edit_channel_post_smart(3067, "🇺🇸 <b>ចំណងជើងកែថ្មី</b>\n\nអត្ថបទធ្វើឱ្យច្បាស់។")
+
+        self.assertTrue(res.get("ok"))
+        bot.notifier.edit_message_caption.assert_called_once()
+        bot.notifier.edit_message_text.assert_called_once()
+        self.assertEqual(bot._cached_channel_html, "")
+
+    def test_proofread_khmer_post_includes_extra_fix_words_in_prompt(self):
+        from analyzers.gemini_analyzer import GeminiAnalyzer
+
+        ga = GeminiAnalyzer(api_key="test-key")
+        captured_payload = {}
+
+        def _fake_post(payload):
+            captured_payload["p"] = payload
+            return {
+                "candidates": [{
+                    "content": {
+                        "parts": [{
+                            "text": json.dumps({
+                                "headline_km": "🇺🇸 ធនាគារកណ្តាល Fed ពិនិត្យពន្ធនាំចូល",
+                                "key_event": "ការសម្រេចចិត្តនេះធ្វើឱ្យទីផ្សារប្រែប្រួលខ្លាំងក្នុងសប្តាហ៍នេះ។\n\nវិនិយោគិនតាមដានអតិផរណាជាបន្តបន្ទាប់។",
+                                "impact": "🔶 ហានិភ័យទីផ្សារ៖\nសម្ពាធលើប្រាក់ដុល្លារនិងមាស។",
+                            })
+                        }]
+                    }
+                }]
+            }
+
+        with patch.object(ga, "_post", side_effect=_fake_post):
+            res = ga.proofread_khmer_post(
+                "🇺🇸 Fed ពិនិត្យ tariffs",
+                "ការសម្រេចចិត្តនេះធ្វើឱ្យ market ប្រែប្រួល។\n\nវិនិយោគិនតាមដាន។",
+                "🔶 ហានិភ័យទីផ្សារ៖\nសម្ពាធ។",
+                extra_fix_words=["tariffs", "market"],
+            )
+
+        self.assertIsNotNone(res)
+        sent_prompt = captured_payload["p"]["contents"][0]["parts"][0]["text"]
+        self.assertIn("tariffs, market", sent_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

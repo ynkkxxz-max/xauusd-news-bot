@@ -558,7 +558,7 @@ class GeminiAnalyzer:
             logger.warning(f"[GeminiAnalyzer] breaking_news failed: {e}")
             return None
 
-    def proofread_khmer_post(self, headline_km: str, key_event: str, impact: str) -> dict:
+    def proofread_khmer_post(self, headline_km: str, key_event: str, impact: str, extra_fix_words: list = None) -> dict:
         """
         Dedicated lexical proofreading gate for breaking news posts:
         Checks EVERY Khmer word (Chuon Nath orthography, missing characters, vowel placement, spacing)
@@ -566,6 +566,13 @@ class GeminiAnalyzer:
         """
         if not self.is_available() or not headline_km or not key_event:
             return None
+        extra_clause = ""
+        if extra_fix_words:
+            bad_csv = ", ".join(str(w) for w in extra_fix_words[:12])
+            extra_clause = (
+                f"5. CRITICAL REPAIR: Translate these unapproved leftover English words into accurate Chuon Nath Khmer "
+                f"while keeping genuine person/company names and financial acronyms intact: {bad_csv}.\n"
+            )
         prompt = (
             "You are a strict Khmer Royal Academy (Chuon Nath dictionary) & English Financial Copy Editor.\n"
             "Carefully inspect EVERY single Khmer word, vowel, subscript (ជើងអក្សរ), consonant, spacing, AND EVERY English proper noun / acronym in the draft below.\n"
@@ -574,6 +581,7 @@ class GeminiAnalyzer:
             "2. Missing object nouns after transitive verbs (e.g. 'បង្កើនលើថ្លៃប្រេង' -> 'បង្កើនសម្ពាធលើថ្លៃប្រេង').\n"
             "3. Ensure headline_km has a clear active Khmer verb (NOT a passive noun-only title like 'ទស្សនវិស័យទីផ្សារថាមពល OPEC+').\n"
             "4. English proper noun / acronym spelling & capitalization ('Houthi', 'OPEC+', 'NVIDIA', 'TSMC', 'Strait of Hormuz').\n"
+            f"{extra_clause}"
             "Preserve exact facts, concise mobile length, 2 short paragraphs separated by '\\n\\n' in key_event, and exact impact badge ('🔶 ហានិភ័យទីផ្សារ៖\\n...' or '🔹 ផលវិជ្ជមាន៖\\n...'). Do NOT add colons or ellipsis to headline_km.\n\n"
             f"Draft headline_km: {headline_km}\n"
             f"Draft key_event: {key_event}\n"

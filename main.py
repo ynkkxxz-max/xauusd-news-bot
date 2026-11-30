@@ -1056,6 +1056,34 @@ class XAUUSDNewsAssistantBot:
                 pass
             logger.info(f"[DB Auto-Maintenance] Cleaned {cleaned} old records (retention: 2 days) and executed VACUUM successfully.")
 
+    def _edit_channel_post_smart(self, pid: int, new_text: str) -> dict:
+        """Edits an existing channel post in-place, auto-detecting caption vs text-only messages."""
+        try:
+            from formatters.khmer_formatter import sanitize_khmer_spelling
+        except ImportError:
+            from khmer_formatter import sanitize_khmer_spelling
+        clean = sanitize_khmer_spelling(new_text.strip())
+        if not clean:
+            return {"ok": False, "error": "Empty text"}
+
+        has_photo_hint = database.get_state(f"post_has_photo_{pid}")
+        if has_photo_hint == "0":
+            res = self.notifier.edit_message_text(pid, clean, parse_mode="HTML")
+            if not (res and res.get("ok")) and "no text" in str((res or {}).get("description", "")).lower():
+                res = self.notifier.edit_message_caption(pid, clean[:1000], parse_mode="HTML")
+        else:
+            res = self.notifier.edit_message_caption(pid, clean[:1000], parse_mode="HTML")
+            err_desc = str((res or {}).get("description", "")).lower()
+            if not (res and res.get("ok")) and ("no caption" in err_desc or "no media" in err_desc or "message can't be edited" in err_desc or "caption" in err_desc):
+                res = self.notifier.edit_message_text(pid, clean, parse_mode="HTML")
+
+        if res and res.get("ok"):
+            if not hasattr(self, "_healed_posts_cache"):
+                self._healed_posts_cache = {}
+            self._healed_posts_cache[pid] = re.sub(r'<[^>]+>', ' ', clean).strip()
+            self._cached_channel_html = ""
+        return res or {"ok": False, "error": "Unknown edit error"}
+
     def process_incoming_commands(self):
         """Listens and responds to Telegram user commands (/price, /levels, /calendar, /help)."""
         offset = int(database.get_state("telegram_update_offset") or 0)
@@ -1249,6 +1277,42 @@ class XAUUSDNewsAssistantBot:
                         self.notifier.send_message("ℹ️ សូមបញ្ជាក់ Message ID ឧ. <code>/delete 2340</code> ឬវាយ <code>/recall</code> ដើម្បីលុបសារចុងក្រោយ។", chat_id=chat_id)
                 else:
                     self.notifier.send_message("⛔ លោកអ្នកមិនមានសិទ្ធិ Admin ក្នុងការបញ្ជាលុបសារក្នុង Channel ឡើយ!", chat_id=chat_id)
+                continue
+
+            # Admin Edit Command (Instant Remote Control to edit an existing channel post in-place)
+            elif clean_cmd in ("/edit", "/fix"):
+                from_user_id = msg_obj.get("from", {}).get("id") or chat_id
+                is_admin = self.notifier.is_user_admin_of_channel(from_user_id) if hasattr(self.notifier, "is_user_admin_of_channel") else True
+                if not is_admin:
+                    self.notifier.send_message("⛔ លោកអ្នកមិនមានសិទ្ធិ Admin ក្នុងការបញ្ជាកែសារក្នុង Channel ឡើយ!", chat_id=chat_id)
+                    continue
+                m_cmd = re.match(r'^/\w+(?:@\w+)?(?:\s+(\d+|last))?\s*(.*)$', text, flags=re.DOTALL)
+                arg_target = m_cmd.group(1) if m_cmd else None
+                new_body = (m_cmd.group(2) if m_cmd else "").strip()
+                if not new_body:
+                    self.notifier.send_message(
+                        "✏️ <b>របៀបប្រើ Command កែសារក្នុង Channel៖</b>\n"
+                        "• <code>/edit 3067 អត្ថបទថ្មី...</code> <i>(កែតាម Message ID)</i>\n"
+                        "• <code>/edit អត្ថបទថ្មី...</code> <i>(កែសារចុងក្រោយក្នុង Channel)</i>",
+                        chat_id=chat_id
+                    )
+                    continue
+                if arg_target and arg_target.isdigit():
+                    edit_id = int(arg_target)
+                else:
+                    last_saved = database.get_state("last_channel_post_id")
+                    edit_id = int(last_saved) if (last_saved and last_saved.isdigit()) else None
+                    if not arg_target and text.split(None, 1)[1:]:
+                        new_body = text.split(None, 1)[1].strip()
+                if not edit_id:
+                    self.notifier.send_message("ℹ️ មិនទាន់មាន Message ID ចុងក្រោយទេ — សូមបញ្ជាក់ ID ឧ. <code>/edit 3067 អត្ថបទថ្មី...</code>", chat_id=chat_id)
+                    continue
+                edit_res = self._edit_channel_post_smart(edit_id, new_body)
+                if edit_res and edit_res.get("ok"):
+                    self.notifier.send_message(f"✅ <b>បានកែសម្រួលសារ #{edit_id} ក្នុង Channel រួចរាល់ដោយជោគជ័យ!</b>", chat_id=chat_id)
+                else:
+                    err_txt = (edit_res or {}).get("description") or (edit_res or {}).get("error") or "Unknown error"
+                    self.notifier.send_message(f"⚠️ មិនអាចកែសារ #{edit_id} បានទេ៖ <code>{err_txt}</code>", chat_id=chat_id)
                 continue
 
             elif clean_cmd in ("/stats", "/winrate", "stats", "winrate") or "ស្ថិតិ" in text:
@@ -2349,12 +2413,28 @@ class XAUUSDNewsAssistantBot:
                 fixed = f"{hl_text}\n\n{body_and_rest}" if body_and_rest else hl_text
 
                 final_text = fixed
+                plain_final = re.sub(r'<[^>]+>', '', final_text).strip()
+
+                # Restore clickable <a href="..."> source link from raw_html so live auto-heal never strips links
+                raw_html = p.get("raw_html", "")
+                if raw_html and '<a ' in raw_html:
+                    m_src_a = re.search(r'<a\s+[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', raw_html, re.IGNORECASE | re.DOTALL)
+                    if m_src_a:
+                        s_url = html_module.unescape(m_src_a.group(1)).strip()
+                        s_lbl = html_module.unescape(re.sub(r'<[^>]+>', '', m_src_a.group(2))).strip()
+                        if s_url and s_lbl:
+                            final_text = re.sub(
+                                r'(ប្រភព\s*\|\s*)' + re.escape(s_lbl),
+                                rf'\1<a href="{s_url}">{s_lbl}</a>',
+                                final_text,
+                                count=1,
+                            )
 
                 # Check if text actually differs or if we already healed it
-                if self._healed_posts_cache.get(pid) == final_text:
+                if self._healed_posts_cache.get(pid) == plain_final:
                     continue
 
-                if final_text.strip() != txt.strip() or "diversifications" in txt or "កិច្ចព្រមព្រ" in txt:
+                if plain_final != txt.strip() or "diversifications" in txt or "កិច្ចព្រមព្រ" in txt:
                     logger.info(f"[AUTONOMOUS LIVE HEAL] Correcting spelling/typos/layout on post #{pid}")
                     if has_photo:
                         res = self.notifier.edit_message_caption(pid, final_text, parse_mode="HTML")
@@ -2362,10 +2442,10 @@ class XAUUSDNewsAssistantBot:
                         res = self.notifier.edit_message_text(pid, final_text, parse_mode="HTML")
 
                     if res and res.get("ok"):
-                        self._healed_posts_cache[pid] = final_text
+                        self._healed_posts_cache[pid] = plain_final
                         logger.info(f"[AUTONOMOUS LIVE HEAL] Successfully healed post #{pid} on Telegram channel!")
                     else:
-                        self._healed_posts_cache[pid] = final_text
+                        self._healed_posts_cache[pid] = plain_final
         except Exception as e:
             logger.debug(f"[audit_live_channel_and_heal error] {e}")
 
@@ -2794,20 +2874,47 @@ class XAUUSDNewsAssistantBot:
                 from formatters.khmer_formatter import find_unapproved_english_words
             except ImportError:
                 from khmer_formatter import find_unapproved_english_words
+            from telegram_notifier import sanitize_khmer_editorial_text
 
             untranslated_words = find_unapproved_english_words(hl_km, min_len=3)
+            narrative_body = (analysis.get("key_event") or analysis.get("what_happened") or "").strip()
+            narrative_body = sanitize_khmer_editorial_text(narrative_body)
+            unapproved_body_words = find_unapproved_english_words(narrative_body, min_len=4)
+
+            # Auto-Repair Gate: Translate flagged leftover English words via AI proofreader instead of immediately dropping
+            if (untranslated_words or unapproved_body_words) and hasattr(self.analyzer, "proofread_khmer_post") and isinstance(analysis, dict):
+                bad_words = list(dict.fromkeys(untranslated_words + unapproved_body_words))
+                try:
+                    repaired = self.analyzer.proofread_khmer_post(
+                        headline_km=hl_km,
+                        key_event=narrative_body,
+                        impact=analysis.get("impact", ""),
+                        extra_fix_words=bad_words,
+                    )
+                    if isinstance(repaired, dict):
+                        if repaired.get("headline_km"):
+                            analysis["headline_km"] = repaired["headline_km"]
+                            hl_km = repaired["headline_km"]
+                        if repaired.get("key_event"):
+                            analysis["key_event"] = repaired["key_event"]
+                            narrative_body = sanitize_khmer_editorial_text(repaired["key_event"].strip())
+                        if repaired.get("impact"):
+                            analysis["impact"] = repaired["impact"]
+                        msg = KhmerFormatter.format_breaking_event_alert(it, analysis)
+                        untranslated_words = find_unapproved_english_words(hl_km, min_len=3)
+                        unapproved_body_words = find_unapproved_english_words(narrative_body, min_len=4)
+                        if not untranslated_words and not unapproved_body_words:
+                            logger.info(f"[AUTO-REPAIRED ENGLISH LEAK] Successfully translated {bad_words} into Khmer for '{title}'.")
+                except Exception as rep_e:
+                    logger.debug(f"[English leak auto-repair error] {rep_e}")
+
             if untranslated_words:
                 logger.warning(f"[REJECTED ENGLISH LEAK IN HEADLINE] Breaking news '{title}' has untranslated words in headline: {untranslated_words}. Dropping from broadcast.")
                 self.news_collector.clear_item(news_id=it["id"], link=it.get("link", ""), title=title)
                 database.record_news_sent(it["id"], title, it.get("source", ""), is_broadcasted=0)
                 continue
 
-            narrative_body = (analysis.get("key_event") or analysis.get("what_happened") or "").strip()
-            from telegram_notifier import sanitize_khmer_editorial_text
-            narrative_body = sanitize_khmer_editorial_text(narrative_body)
             khmer_count = len(re.findall(r'[\u1780-\u17FF]', narrative_body))
-            unapproved_body_words = find_unapproved_english_words(narrative_body, min_len=4)
-
             if khmer_count < 20 or unapproved_body_words:
                 logger.warning(f"[REJECTED ENGLISH LEAK IN BODY] Breaking news '{title}' has unapproved English in body: {unapproved_body_words} (Khmer chars: {khmer_count}). Dropping from broadcast.")
                 self.news_collector.clear_item(news_id=it["id"], link=it.get("link", ""), title=title)
@@ -2973,10 +3080,17 @@ class XAUUSDNewsAssistantBot:
                     database.set_state(f"entity_last_ts_{ent}", str(sent_now))
                 database.set_state("last_broadcasted_entity", entities[0])
 
+            if video_sent and isinstance(locals().get("res_v"), dict):
+                vid_msg_id = res_v.get("result", {}).get("message_id")
+                if vid_msg_id:
+                    database.set_state("last_channel_post_id", str(vid_msg_id))
+                    database.set_state(f"post_has_photo_{vid_msg_id}", "1")
+
             if res_send and res_send.get("ok"):
                 new_msg_id = res_send.get("result", {}).get("message_id")
                 if new_msg_id:
                     database.set_state("last_channel_post_id", str(new_msg_id))
+                    database.set_state(f"post_has_photo_{new_msg_id}", "1" if photo else "0")
                 if photo:
                     self._record_image_sent_in_channel(photo)
 
