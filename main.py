@@ -2789,42 +2789,24 @@ class XAUUSDNewsAssistantBot:
             msg = KhmerFormatter.format_breaking_event_alert(it, analysis)
 
             # ZERO ENGLISH LEAKAGE GATE: Ensure both headline and body are genuinely translated into Khmer
-            # 1. Headline English Leak Check (Strictly reject untranslated words like 'satire', 'video game', 'crisis', etc.)
-            headline_latin_words = [w.lower() for w in re.findall(r'\b[a-zA-Z]{3,}\b', hl_km)]
-            APPROVED_PROPER_ACRONYMS = {
-                'ai', 'fed', 'fomc', 'cpi', 'pce', 'gdp', 'nfp', 'pmi', 'sec', 'etf', 'etfs', 'ecb', 'boe', 'boj', 'pboc',
-                'opec', 'brics', 'swift', 'xau', 'usd', 'xauusd', 'dxy', 'btc', 'eth', 'sol', 'usdt', 'usdc', 'imf', 'nato',
-                'tsmc', 'asml', 'amd', 'arm', 'byd', 'spacex', 'nasa', 'ceo', 'ipo', 'cds', 'us10y', 'wti', 'brent',
-                'nasdaq', 'dow', 'eur', 'gbp', 'jpy', 'cny', 'rsf', 'ap', 'reuters', 'bloomberg', 'scmp', 'cnbc', 'ft', 'lng', 'icbm'
-            }
-            APPROVED_ENTITIES = {
-                'trump', 'putin', 'biden', 'musk', 'powell', 'warsh', 'zelensky', 'zelenskyy', 'netanyahu', 'khamenei',
-                'nvidia', 'apple', 'tesla', 'google', 'microsoft', 'meta', 'amazon', 'intel', 'oracle', 'boeing',
-                'openai', 'deepseek', 'anthropic', 'huawei', 'tencent', 'alibaba', 'samsung', 'blackrock', 'jpmorgan', 'goldman',
-                'melania', 'bessent', 'lagarde', 'ueda', 'modi', 'meloni', 'nordic', 'cook', 'huang', 'altman', 'nadella',
-                'starship', 'starlink', 'roadster', 'optimus', 'blackwell', 'cybercab', 'grok', 'xai',
-                'houthi', 'houthis', 'hamas', 'hezbollah', 'saudi', 'aramco', 'iran', 'israel', 'gaza', 'yemen',
-                'ukraine', 'russia', 'taiwan', 'qatar', 'riyadh', 'tehran', 'beijing', 'kyiv', 'moscow', 'beirut',
-                'strait', 'hormuz', 'red', 'sea', 'gold', 'bonds'
-            }
-            APPROVED_ALL_LATIN = APPROVED_PROPER_ACRONYMS | APPROVED_ENTITIES
-            untranslated_words = [
-                w for w in headline_latin_words
-                if w not in APPROVED_ALL_LATIN
-            ]
+            # while allowing capitalized Proper Nouns (Kim Jong Un, Xi Jinping, IRGC, Brent) per Iron Law #3.
+            try:
+                from formatters.khmer_formatter import find_unapproved_english_words
+            except ImportError:
+                from khmer_formatter import find_unapproved_english_words
+
+            untranslated_words = find_unapproved_english_words(hl_km, min_len=3)
             if untranslated_words:
                 logger.warning(f"[REJECTED ENGLISH LEAK IN HEADLINE] Breaking news '{title}' has untranslated words in headline: {untranslated_words}. Dropping from broadcast.")
                 self.news_collector.clear_item(news_id=it["id"], link=it.get("link", ""), title=title)
                 database.record_news_sent(it["id"], title, it.get("source", ""), is_broadcasted=0)
                 continue
 
-            # 2. Body English Leak Check: Detect unapproved English vocabulary (e.g. 'diversifications', 'tariffs', etc.)
             narrative_body = (analysis.get("key_event") or analysis.get("what_happened") or "").strip()
             from telegram_notifier import sanitize_khmer_editorial_text
             narrative_body = sanitize_khmer_editorial_text(narrative_body)
             khmer_count = len(re.findall(r'[\u1780-\u17FF]', narrative_body))
-            body_latin_words = [w.lower() for w in re.findall(r'\b[a-zA-Z]{4,}\b', narrative_body)]
-            unapproved_body_words = [w for w in body_latin_words if w not in APPROVED_ALL_LATIN]
+            unapproved_body_words = find_unapproved_english_words(narrative_body, min_len=4)
 
             if khmer_count < 20 or unapproved_body_words:
                 logger.warning(f"[REJECTED ENGLISH LEAK IN BODY] Breaking news '{title}' has unapproved English in body: {unapproved_body_words} (Khmer chars: {khmer_count}). Dropping from broadcast.")
@@ -2920,30 +2902,21 @@ class XAUUSDNewsAssistantBot:
             except Exception as pe:
                 logger.debug(f"[AI Proofread Gate skipped] {pe}")
 
-            # Lock in-memory and database atomically BEFORE dispatching
-            database.clear_news_from_data(it["id"], title, it.get("source", ""), headline_km=hl_km, link=it.get("link", ""))
+            # Prevent duplicate re-evaluation while dispatching, but ONLY commit channel cooldowns/counters AFTER send succeeds!
             self._broadcasted_titles_cache.add(title.lower())
-            database.set_state("last_breaking_alert_ts", str(time.time()))
-            self._last_breaking_sent_ts = time.time()
-            if clusters:
-                for cl in clusters:
-                    database.set_state(f"cluster_last_ts_{cl}", str(time.time()))
-                database.set_state("last_broadcasted_cluster", clusters[0])
-            if entities:
-                for ent in entities:
-                    database.set_state(f"entity_last_ts_{ent}", str(time.time()))
-                database.set_state("last_broadcasted_entity", entities[0])
             self._cached_channel_html = "" # Invalidate channel cache
 
             # 🎬 PRIORITY 1: High-Importance Video Alert
             video = self._fetch_news_video(it, analysis=analysis)
             video_sent = False
+            res_send = None
+            photo = None
             if video:
                 msg_video = KhmerFormatter.format_breaking_event_alert(it, analysis, has_photo=True)
                 caption_text = self._truncate_html_caption(msg_video, max_visible_chars=574)
                 logger.info(f"[DISPATCHING VIDEO POST] Broadcasting high-importance video news: '{title}'...")
                 res_v = self.notifier.send_video(video, caption=caption_text, reply_markup=None, is_ultra_breaking=is_ultra)
-                if res_v.get("ok"):
+                if res_v and res_v.get("ok"):
                     video_sent = True
                 else:
                     logger.warning("[DISPATCH FALLBACK] send_video failed or was rejected. Seamless fallback to photo/text mode.")
@@ -2969,7 +2942,6 @@ class XAUUSDNewsAssistantBot:
                         except Exception as ve:
                             logger.debug(f"[VisionQualityGate error] {ve}")
 
-                res_send = None
                 if photo:
                     msg_photo = KhmerFormatter.format_breaking_event_alert(it, analysis, has_photo=True)
                     caption_text = self._truncate_html_caption(msg_photo, max_visible_chars=574)
@@ -2982,12 +2954,31 @@ class XAUUSDNewsAssistantBot:
                     clean_text = self._truncate_html_caption(msg_text, max_visible_chars=750)
                     res_send = self.notifier.send_message(clean_text, reply_markup=None, is_ultra_breaking=is_ultra)
 
-                if res_send and res_send.get("ok"):
-                    new_msg_id = res_send.get("result", {}).get("message_id")
-                    if new_msg_id:
-                        database.set_state("last_channel_post_id", str(new_msg_id))
-                    if photo:
-                        self._record_image_sent_in_channel(photo)
+            send_ok = video_sent or bool(res_send and res_send.get("ok"))
+            if not send_ok:
+                logger.warning(f"[DISPATCH FAILED] Breaking news '{title}' was not sent ({res_send}). Preserving channel cooldown for next candidate.")
+                self.news_collector.clear_item(news_id=it["id"], link=it.get("link", ""), title=title)
+                database.record_news_sent(it["id"], title, it.get("source", ""), is_broadcasted=0, headline_km=hl_km)
+                continue
+
+            sent_now = time.time()
+            database.set_state("last_breaking_alert_ts", str(sent_now))
+            self._last_breaking_sent_ts = sent_now
+            if clusters:
+                for cl in clusters:
+                    database.set_state(f"cluster_last_ts_{cl}", str(sent_now))
+                database.set_state("last_broadcasted_cluster", clusters[0])
+            if entities:
+                for ent in entities:
+                    database.set_state(f"entity_last_ts_{ent}", str(sent_now))
+                database.set_state("last_broadcasted_entity", entities[0])
+
+            if res_send and res_send.get("ok"):
+                new_msg_id = res_send.get("result", {}).get("message_id")
+                if new_msg_id:
+                    database.set_state("last_channel_post_id", str(new_msg_id))
+                if photo:
+                    self._record_image_sent_in_channel(photo)
 
             # Increment daily broadcast counter
             today_count = int(database.get_state(f"daily_breaking_count_{today_key}") or "0")

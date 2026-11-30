@@ -434,6 +434,17 @@ class RenderThrottlingTests(unittest.TestCase):
         cleaned = sanitize_khmer_spelling(raw)
         self.assertEqual(cleaned, "វិធានការនេះបន្តផ្ដល់ឥទ្ធិពលផ្ទាល់ដល់តុល្យភាព។")
 
+    def test_english_leakage_gate_allows_proper_nouns_rejects_prose_leaks(self):
+        from formatters.khmer_formatter import find_unapproved_english_words
+
+        clean_khmer = "🇰🇵 🇨🇳 មេដឹកនាំកូរ៉េខាងជើង លោក Kim Jong Un ជួបជាមួយលោក Xi Jinping និង IRGC ប្រើប្រាស់ Brent"
+        self.assertEqual(find_unapproved_english_words(clean_khmer, min_len=3), [])
+        self.assertEqual(find_unapproved_english_words(clean_khmer, min_len=4), [])
+
+        leaked_prose = "តម្លៃមាសហក់ឡើង after market crisis with tariffs report"
+        leaks = find_unapproved_english_words(leaked_prose, min_len=4)
+        self.assertTrue(len(leaks) >= 4, f"Expected English prose leaks, got {leaks}")
+
 
 if __name__ == "__main__":
     unittest.main()

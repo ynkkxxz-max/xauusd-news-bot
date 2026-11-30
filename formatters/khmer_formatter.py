@@ -532,6 +532,71 @@ def sanitize_khmer_spelling(text: str) -> str:
 
     return res.strip()
 
+
+APPROVED_LATIN_TERMS = frozenset({
+    'ai', 'fed', 'fomc', 'cpi', 'pce', 'gdp', 'nfp', 'pmi', 'ppi', 'ism', 'adp', 'jolts',
+    'sec', 'etf', 'etfs', 'ecb', 'boe', 'boj', 'pboc', 'opec', 'brics', 'swift', 'imf', 'nato',
+    'irgc', 'idf', 'iaea', 'gcc', 'lng', 'icbm', 'xau', 'usd', 'xauusd', 'dxy', 'btc', 'eth',
+    'sol', 'usdt', 'usdc', 'tsmc', 'asml', 'amd', 'arm', 'byd', 'spacex', 'nasa', 'ceo', 'ipo',
+    'cds', 'us10y', 'wti', 'brent', 'nasdaq', 'dow', 'sp500', 'eur', 'gbp', 'jpy', 'cny', 'rsf',
+    'ap', 'reuters', 'bloomberg', 'scmp', 'cnbc', 'bbc', 'afp', 'wsj', 'ft', 'fxstreet',
+    'marketwatch', 'apnews', 'oilprice', 'jazeera', 'times', 'post', 'morning', 'wire', 'news',
+    'trump', 'putin', 'biden', 'musk', 'powell', 'warsh', 'zelensky', 'zelenskyy', 'netanyahu',
+    'khamenei', 'pezeshkian', 'kim', 'jong', 'jinping', 'macron', 'starmer', 'merz', 'carney',
+    'sheinbaum', 'melania', 'bessent', 'lagarde', 'ueda', 'modi', 'meloni', 'nordic', 'cook',
+    'huang', 'altman', 'nadella', 'nvidia', 'apple', 'tesla', 'google', 'microsoft', 'meta',
+    'amazon', 'intel', 'oracle', 'boeing', 'openai', 'deepseek', 'anthropic', 'huawei',
+    'tencent', 'alibaba', 'samsung', 'blackrock', 'jpmorgan', 'goldman', 'sinokor', 'starship',
+    'starlink', 'roadster', 'optimus', 'blackwell', 'cybercab', 'grok', 'xai', 'houthi',
+    'houthis', 'hamas', 'hezbollah', 'saudi', 'aramco', 'iran', 'israel', 'gaza', 'yemen',
+    'ukraine', 'russia', 'taiwan', 'qatar', 'riyadh', 'tehran', 'beijing', 'kyiv', 'moscow',
+    'beirut', 'china', 'korea', 'japan', 'europe', 'strait', 'hormuz', 'red', 'sea', 'gold',
+    'bonds', 'yield', 'yields', 'crypto', 'arab', 'south', 'seatrade', 'maritime', 'global',
+    'associated', 'press',
+})
+
+_COMMON_ENGLISH_LEAK_WORDS = frozenset({
+    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'says', 'said', 'amid', 'over',
+    'will', 'could', 'would', 'should', 'after', 'before', 'about', 'into', 'under',
+    'breaking', 'market', 'markets', 'stock', 'stocks', 'price', 'prices', 'report',
+    'reports', 'crisis', 'warns', 'warned', 'hits', 'keeps', 'keep', 'falls', 'fell',
+    'rises', 'rose', 'tariffs', 'inflation', 'growth', 'economy', 'statement', 'officials',
+    'according', 'video', 'game', 'satire', 'diversifications',
+})
+
+
+def find_unapproved_english_words(text: str, min_len: int = 4) -> list:
+    """
+    Identifies genuine untranslated English prose leaks in Khmer news copy while preserving
+    approved financial acronyms, tickers, and capitalized Proper Nouns (leaders, companies, places)
+    per Supreme Iron Law #3.
+    """
+    if not text:
+        return []
+    plain = re.sub(r'<[^>]+>', ' ', text)
+    plain = re.split(r'\n+ប្រភព(?:\s*ព័ត៌មាន)?\s*\|', plain)[0]
+    plain = re.sub(r'https?://\S+', ' ', plain)
+
+    # Reject multi-word English prose runs (>= 4 consecutive non-approved English words without Khmer)
+    if re.search(rf'(?:\b[A-Za-z]{{{min_len},}}\b\s+){{4,}}\b[A-Za-z]{{{min_len},}}\b', plain):
+        words = re.findall(rf'\b[A-Za-z]{{{min_len},}}\b', plain)
+        bad_run = [w.lower() for w in words if w.lower() not in APPROVED_LATIN_TERMS]
+        if len(bad_run) >= 4:
+            return bad_run
+
+    unapproved = []
+    for word in re.findall(rf'\b[A-Za-z]{{{min_len},}}\b', plain):
+        low = word.lower()
+        if low in APPROVED_LATIN_TERMS:
+            continue
+        # Capitalized proper noun (e.g. Kim, Jong, Jinping) or ALL-CAPS acronym (e.g. IRGC, NATO)
+        is_proper_or_acronym = bool(re.match(r'^(?:[A-Z][a-zA-Z0-9-]*|[A-Z]{2,})$', word))
+        if is_proper_or_acronym and low not in _COMMON_ENGLISH_LEAK_WORDS:
+            continue
+        unapproved.append(low)
+    return unapproved
+
+
 class KhmerFormatter:
     @staticmethod
     def format_daily_gold_price(price_data: dict, summary: str = "", include_smc: bool = False, session_time: str = "") -> str:

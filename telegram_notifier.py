@@ -416,26 +416,12 @@ class TelegramNotifier:
             logger.warning(f"[PRE-DISPATCH REJECT] Message too short ({vis_len} chars). Dropped before sending.")
             return False, text, "Message too short"
 
-        # 6.1 Strict English Vocabulary Leakage Shield Pre-Dispatch
-        # Any stray Latin word of 4+ characters that is not an approved leader, company, or ticker is rejected
-        APPROVED_LATIN = {
-            'trump', 'putin', 'biden', 'musk', 'powell', 'warsh', 'zelenskyy', 'netanyahu',
-            'nvidia', 'apple', 'tesla', 'google', 'microsoft', 'meta', 'amazon', 'intel',
-            'openai', 'deepseek', 'anthropic', 'huawei', 'tencent', 'alibaba', 'samsung',
-            'fed', 'fomc', 'cpi', 'gdp', 'pmi', 'nfp', 'opec', 'xau', 'usd', 'xauusd', 'dxy',
-            'btc', 'eth', 'sol', 'usdt', 'usdc', 'imf', 'nato', 'tsmc', 'asml', 'amd', 'arm',
-            'byd', 'spacex', 'nasa', 'ceo', 'ipo', 'cds', 'us10y', 'sec', 'etf', 'etfs',
-            'crypto', 'sinokor', 'strait', 'hormuz', 'news', 'reuters', 'bloomberg', 'cnbc',
-            'bbc', 'afp', 'scmp', 'wsj', 'arab', 'oilprice', 'jazeera', 'marketwatch', 'times',
-            'post', 'south', 'china', 'morning', 'seatrade', 'maritime', 'global', 'wire',
-            'melania', 'bessent', 'nordic', 'cook', 'huang', 'altman', 'nadella', 'starship',
-            'roadster', 'optimus', 'blackwell', 'apnews', 'associated', 'press', 'gold',
-            'bonds', 'yield', 'yields', 'dow', 'sp500', 'nasdaq'
-        }
-        # Audit text excluding the source link line at the bottom
-        text_before_source = re.split(r'\n+ប្រភព(?:\s*ព័ត៌មាន)?\s*\|', clean_vis)[0]
-        body_words = re.findall(r'\b[a-zA-Z]{4,}\b', text_before_source.lower())
-        unapproved_pre_leak = [w for w in body_words if w not in APPROVED_LATIN]
+        # 6.1 Strict English Vocabulary Leakage Shield Pre-Dispatch (Unified with main.py)
+        try:
+            from formatters.khmer_formatter import find_unapproved_english_words
+        except ImportError:
+            from khmer_formatter import find_unapproved_english_words
+        unapproved_pre_leak = find_unapproved_english_words(text, min_len=4)
         if unapproved_pre_leak:
             logger.warning(f"[PRE-DISPATCH REJECT] Message contains unapproved English words {unapproved_pre_leak}. Dropped before sending.")
             return False, text, f"Unapproved English words {unapproved_pre_leak}"
