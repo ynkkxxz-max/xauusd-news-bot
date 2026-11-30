@@ -199,12 +199,16 @@ class XAUUSDNewsAssistantBot:
         if saved_last_alert > 0 and (now_ts - saved_last_alert) < BREAKING_ALERT_MIN_GAP:
             self._last_breaking_sent_ts = saved_last_alert
         else:
-            # On fresh boot or after PC restart, enforce standard cooldown from current moment
-            self._last_breaking_sent_ts = now_ts
-            try:
-                database.set_state("last_breaking_alert_ts", str(self._last_breaking_sent_ts))
-            except Exception:
-                pass
+            # Check live channel before enforcing startup cooldown (only pause if channel posted recently)
+            ch_gap = self._channel_time_since_last_post()
+            if ch_gap < BREAKING_ALERT_MIN_GAP:
+                self._last_breaking_sent_ts = now_ts - max(0.0, ch_gap)
+                try:
+                    database.set_state("last_breaking_alert_ts", str(self._last_breaking_sent_ts))
+                except Exception:
+                    pass
+            else:
+                self._last_breaking_sent_ts = 0.0
 
         # Bind HTTP health check port & self-pinger on Render / Railway (only if not already run by render_server.py)
         if not os.getenv("RUNNING_IN_RENDER_SUPERVISOR"):
@@ -215,8 +219,8 @@ class XAUUSDNewsAssistantBot:
             except Exception as e:
                 logger.warning(f"Could not start HTTP health server on port {port}: {e}")
 
-        self._bootstrap_news_cache()
         self._sync_channel_images_to_database()
+        self._bootstrap_news_cache()
 
     def _check_cloud_supervisor_standby(self):
         """
@@ -421,27 +425,35 @@ class XAUUSDNewsAssistantBot:
 
     def _bootstrap_news_cache(self):
         """
-        On startup, seeds ALL existing headlines from the initial RSS backlog into memory and DB.
-        Only genuinely new breaking news arriving AFTER the bot is booted will be processed.
-        100% eliminates boot-up news floods and backlog bursts when turning on the PC.
+        On startup, seeds stale RSS backlog headlines (> 30 min old) and items already present
+        in the channel into memory/DB to guarantee zero boot-up floods, while preserving fresh
+        unposted breaking news from the last 30 minutes across Render deploys/restarts.
         """
         try:
             items = self.news_collector.fetch_latest_news()
+            now_ts = time.time()
             bootstrapped_count = 0
+            preserved_fresh = 0
             for item in items:
                 news_id = item.get("id")
                 title = (item.get("title") or "").strip()
                 link = item.get("link", "")
+                item_ts = self._news_ts(item)
+                is_fresh = item_ts > 0.0 and (now_ts - item_ts) <= 1800.0
+                already_sent = bool((link and database.is_link_already_broadcasted(link)) or (news_id and database.is_news_sent(news_id)))
+                if is_fresh and not already_sent:
+                    preserved_fresh += 1
+                    continue
                 if title:
                     self._broadcasted_titles_cache.add(title.lower())
                 self.news_collector.clear_item(news_id=news_id, link=link, title=title)
                 if news_id and not database.is_news_sent(news_id):
                     database.record_news_sent(news_id, title, item.get("source", ""), is_broadcasted=0)
                 bootstrapped_count += 1
-            now_ts = time.time()
-            self._last_breaking_sent_ts = now_ts
-            database.set_state("last_breaking_alert_ts", str(now_ts))
-            logger.info(f"[Startup News Sync] Seeded {bootstrapped_count} initial backlog headlines. Zero startup flood guaranteed.")
+            logger.info(
+                f"[Startup News Sync] Seeded {bootstrapped_count} stale backlog headlines "
+                f"(preserved {preserved_fresh} fresh <=30m items). Zero startup flood guaranteed."
+            )
         except Exception as e:
             logger.warning(f"[Startup News Sync] Warning: {e}")
 

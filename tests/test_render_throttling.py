@@ -497,6 +497,33 @@ class RenderThrottlingTests(unittest.TestCase):
         sent_prompt = captured_payload["p"]["contents"][0]["parts"][0]["text"]
         self.assertIn("tariffs, market", sent_prompt)
 
+    def test_bootstrap_news_cache_seeds_stale_and_preserves_fresh_items(self):
+        import email.utils
+        import time
+        import main
+
+        now = time.time()
+        fresh_pub = email.utils.formatdate(now - 300, usegmt=True)
+        stale_pub = email.utils.formatdate(now - 3600, usegmt=True)
+
+        bot = main.XAUUSDNewsAssistantBot.__new__(main.XAUUSDNewsAssistantBot)
+        bot._broadcasted_titles_cache = set()
+        bot.news_collector = MagicMock()
+        bot.news_collector.fetch_latest_news.return_value = [
+            {"id": "fresh_1", "title": "Fresh Fed Shock", "link": "https://ex.com/fresh", "source": "Reuters", "pub_date": fresh_pub},
+            {"id": "stale_1", "title": "Old Market Wrap", "link": "https://ex.com/stale", "source": "Reuters", "pub_date": stale_pub},
+        ]
+
+        with patch("main.database.is_link_already_broadcasted", return_value=False), \
+             patch("main.database.is_news_sent", return_value=False), \
+             patch("main.database.record_news_sent") as mock_rec:
+            bot._bootstrap_news_cache()
+
+        self.assertNotIn("fresh fed shock", bot._broadcasted_titles_cache)
+        self.assertIn("old market wrap", bot._broadcasted_titles_cache)
+        bot.news_collector.clear_item.assert_called_once_with(news_id="stale_1", link="https://ex.com/stale", title="Old Market Wrap")
+        mock_rec.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
